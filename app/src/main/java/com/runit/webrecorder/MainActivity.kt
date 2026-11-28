@@ -2839,7 +2839,7 @@ class MainActivity : AppCompatActivity() {
             rec -> "Stop"
             else -> "Record"
         }
-        dcRecord.setBackgroundResource(if (rec) R.drawable.bg_btn_red else R.drawable.bg_btn_dark)
+        dcRecord.setBackgroundResource(if (rec) R.drawable.bg_btn_red else R.drawable.bg_btn_ghost)
 
         val item = detectItem?.takeIf { !it.hidden || it.isActive() }
         if (item == null) {
@@ -2857,7 +2857,7 @@ class MainActivity : AppCompatActivity() {
         applyThumb(dcThumb, item.thumb)
 
         dcAction.alpha = 1f
-        dcStatus.setTextColor(color(R.attr.vioAccentInk))
+        dcStatus.setTextColor(color(R.attr.vioAccent))
         when (item.state) {
             VideoItem.State.IDLE -> {
                 dcProgress.visibility = View.GONE
@@ -2898,7 +2898,7 @@ class MainActivity : AppCompatActivity() {
                 dcProgress.visibility = View.GONE
                 dcStatus.visibility = View.VISIBLE
                 dcStatus.text = "Saved to Movies/WebRecorder"
-                dcStatus.setTextColor(color(R.color.vio_green))
+                dcStatus.setTextColor(color(R.attr.vioAccent))
                 dcAction.text = "Open list"
                 if (!detectDoneHandled) {
                     detectDoneHandled = true

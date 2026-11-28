@@ -72,7 +72,9 @@ object Shields {
             if (Settings.shieldsOffFor(pageHost)) return false
             if (sameSite(requestHost, pageHost)) return false
         }
-        return isBlockedHost(requestHost)
+        val blocked = isBlockedHost(requestHost)
+        if (blocked) Settings.addBlocked()
+        return blocked
     }
 
     fun emptyResponse(): WebResourceResponse =

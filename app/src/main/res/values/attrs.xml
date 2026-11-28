@@ -1,12 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Screen background colour (also used for the status bar) and the gradient that is drawn on screens -->
     <attr name="vioBg" format="color" />
+    <attr name="vioScreenBg" format="reference|color" />
+    <attr name="vioNavBar" format="color" />
+    <!-- Cards -->
     <attr name="vioSurface" format="color" />
     <attr name="vioText" format="color" />
     <attr name="vioSubtext" format="color" />
     <attr name="vioBorder" format="color" />
     <attr name="vioAvatar" format="color" />
     <attr name="vioDark" format="color" />
+    <!-- Text and icons that sit directly on the screen background -->
+    <attr name="vioOnBg" format="color" />
+    <attr name="vioOnBgSub" format="color" />
+    <!-- Accent: fill for pills, ink for text and icons on cards, onBg for text and icons on the screen -->
     <attr name="vioAccent" format="color" />
     <attr name="vioOnAccent" format="color" />
+    <attr name="vioAccentInk" format="color" />
+    <attr name="vioAccentOnBg" format="color" />
+    <!-- The floating bar at the bottom -->
+    <attr name="vioIsland" format="color" />
+    <attr name="vioOnIsland" format="color" />
 </resources>

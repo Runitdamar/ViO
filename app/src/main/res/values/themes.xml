@@ -1,159 +1,161 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Base theme = light with the default accent. Overlays below re-skin it while the app runs. -->
+    <!-- Base theme = cream (light) look with the lime accent. The overlays below re-skin it while the app runs. -->
     <style name="Theme.Vio" parent="Theme.AppCompat.Light.NoActionBar">
-        <item name="vioBg">@color/light_bg</item>
-        <item name="vioSurface">@color/light_surface</item>
-        <item name="vioText">@color/light_text</item>
-        <item name="vioSubtext">@color/light_subtext</item>
-        <item name="vioBorder">@color/light_border</item>
-        <item name="vioAvatar">@color/light_avatar</item>
-        <item name="vioDark">@color/light_dark</item>
-        <item name="vioAccent">@color/acc_indigo</item>
-        <item name="vioOnAccent">@color/on_light</item>
-        <item name="colorPrimary">?attr/vioAccent</item>
+        <item name="vioBg">@color/cream_bg</item>
+        <item name="vioScreenBg">@drawable/bg_screen_cream</item>
+        <item name="vioNavBar">@color/cream_bg_bottom</item>
+        <item name="vioSurface">@color/cream_surface</item>
+        <item name="vioText">@color/cream_text</item>
+        <item name="vioSubtext">@color/cream_subtext</item>
+        <item name="vioBorder">@color/cream_border</item>
+        <item name="vioAvatar">@color/cream_avatar</item>
+        <item name="vioDark">@color/cream_ink</item>
+        <item name="vioOnBg">@color/cream_on_bg</item>
+        <item name="vioOnBgSub">@color/cream_on_bg_sub</item>
+        <item name="vioIsland">@color/cream_island</item>
+        <item name="vioOnIsland">@color/cream_on_island</item>
+        <item name="vioAccent">@color/acc_lime</item>
+        <item name="vioAccentInk">@color/acc_lime_ink</item>
+        <item name="vioAccentOnBg">@color/acc_lime_ink</item>
+        <item name="vioOnAccent">@color/ink</item>
+        <item name="colorPrimary">?attr/vioAccentInk</item>
         <item name="colorPrimaryDark">?attr/vioBg</item>
-        <item name="colorAccent">?attr/vioAccent</item>
+        <item name="colorAccent">?attr/vioAccentInk</item>
         <item name="android:windowBackground">?attr/vioBg</item>
         <item name="android:statusBarColor">?attr/vioBg</item>
-        <item name="android:navigationBarColor">?attr/vioSurface</item>
+        <item name="android:navigationBarColor">?attr/vioNavBar</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:fontFamily">@font/plus_jakarta_sans</item>
+        <item name="switchStyle">@style/Widget.Vio.Switch</item>
         <item name="alertDialogTheme">@style/VioDialogLight</item>
     </style>
 
+    <!-- Switch: ink track, accent knob when on -->
+    <style name="Widget.Vio.Switch" parent="Widget.AppCompat.CompoundButton.Switch">
+        <item name="android:thumb">@drawable/vio_switch_thumb</item>
+        <item name="track">@drawable/vio_switch_track</item>
+    </style>
+
+    <!-- Dialogs are cream cards in every theme, so both use the light dialog parent (dark text) -->
     <style name="VioDialogLight" parent="Theme.AppCompat.Light.Dialog.Alert">
-        <item name="colorAccent">?attr/vioAccent</item>
+        <item name="colorAccent">?attr/vioAccentInk</item>
         <item name="colorBackgroundFloating">?attr/vioSurface</item>
+        <item name="android:windowBackground">@drawable/bg_dialog</item>
+        <item name="android:fontFamily">@font/plus_jakarta_sans</item>
     </style>
 
-    <style name="VioDialogDark" parent="Theme.AppCompat.Dialog.Alert">
-        <item name="colorAccent">?attr/vioAccent</item>
+    <style name="VioDialogDark" parent="Theme.AppCompat.Light.Dialog.Alert">
+        <item name="colorAccent">?attr/vioAccentInk</item>
         <item name="colorBackgroundFloating">?attr/vioSurface</item>
+        <item name="android:windowBackground">@drawable/bg_dialog</item>
+        <item name="android:fontFamily">@font/plus_jakarta_sans</item>
     </style>
 
-    <!-- Light / dark -->
+    <!-- Light (cream) / dark (emerald) -->
     <style name="VioLight" parent="ThemeOverlay.AppCompat.Light">
-        <item name="vioBg">@color/light_bg</item>
-        <item name="vioSurface">@color/light_surface</item>
-        <item name="vioText">@color/light_text</item>
-        <item name="vioSubtext">@color/light_subtext</item>
-        <item name="vioBorder">@color/light_border</item>
-        <item name="vioAvatar">@color/light_avatar</item>
-        <item name="vioDark">@color/light_dark</item>
-        <item name="colorPrimary">?attr/vioAccent</item>
-        <item name="colorAccent">?attr/vioAccent</item>
+        <item name="vioBg">@color/cream_bg</item>
+        <item name="vioScreenBg">@drawable/bg_screen_cream</item>
+        <item name="vioNavBar">@color/cream_bg_bottom</item>
+        <item name="vioSurface">@color/cream_surface</item>
+        <item name="vioText">@color/cream_text</item>
+        <item name="vioSubtext">@color/cream_subtext</item>
+        <item name="vioBorder">@color/cream_border</item>
+        <item name="vioAvatar">@color/cream_avatar</item>
+        <item name="vioDark">@color/cream_ink</item>
+        <item name="vioOnBg">@color/cream_on_bg</item>
+        <item name="vioOnBgSub">@color/cream_on_bg_sub</item>
+        <item name="vioIsland">@color/cream_island</item>
+        <item name="vioOnIsland">@color/cream_on_island</item>
+        <item name="colorPrimary">?attr/vioAccentInk</item>
+        <item name="colorAccent">?attr/vioAccentInk</item>
         <item name="android:windowBackground">?attr/vioBg</item>
         <item name="android:statusBarColor">?attr/vioBg</item>
-        <item name="android:navigationBarColor">?attr/vioSurface</item>
+        <item name="android:navigationBarColor">?attr/vioNavBar</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="alertDialogTheme">@style/VioDialogLight</item>
     </style>
 
     <style name="VioDark" parent="ThemeOverlay.AppCompat.Dark">
-        <item name="vioBg">@color/dark_bg</item>
-        <item name="vioSurface">@color/dark_surface</item>
-        <item name="vioText">@color/dark_text</item>
-        <item name="vioSubtext">@color/dark_subtext</item>
-        <item name="vioBorder">@color/dark_border</item>
-        <item name="vioAvatar">@color/dark_avatar</item>
-        <item name="vioDark">@color/dark_dark</item>
-        <item name="colorPrimary">?attr/vioAccent</item>
-        <item name="colorAccent">?attr/vioAccent</item>
+        <item name="vioBg">@color/emerald_bg</item>
+        <item name="vioScreenBg">@drawable/bg_screen_emerald</item>
+        <item name="vioNavBar">@color/emerald_bg_bottom</item>
+        <item name="vioSurface">@color/emerald_surface</item>
+        <item name="vioText">@color/emerald_text</item>
+        <item name="vioSubtext">@color/emerald_subtext</item>
+        <item name="vioBorder">@color/emerald_border</item>
+        <item name="vioAvatar">@color/emerald_avatar</item>
+        <item name="vioDark">@color/emerald_ink</item>
+        <item name="vioOnBg">@color/emerald_on_bg</item>
+        <item name="vioOnBgSub">@color/emerald_on_bg_sub</item>
+        <item name="vioIsland">@color/emerald_island</item>
+        <item name="vioOnIsland">@color/emerald_on_island</item>
+        <item name="colorPrimary">?attr/vioAccentInk</item>
+        <item name="colorAccent">?attr/vioAccentInk</item>
         <item name="android:windowBackground">?attr/vioBg</item>
         <item name="android:statusBarColor">?attr/vioBg</item>
-        <item name="android:navigationBarColor">?attr/vioSurface</item>
+        <item name="android:navigationBarColor">?attr/vioNavBar</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="alertDialogTheme">@style/VioDialogDark</item>
     </style>
 
-    <!-- Accent colours: one style for light themes, one for dark themes -->
+    <!-- Accent colours: one style for the cream theme, one (Dk) for the emerald theme.
+         Fill = pills and buttons. Ink = text/icons on cards. OnBg = text/icons on the screen itself. -->
     <style name="VioAccent0">
-        <item name="vioAccent">@color/acc_indigo</item>
-        <item name="vioOnAccent">@color/on_light</item>
+        <item name="vioAccent">@color/acc_lime</item>
+        <item name="vioAccentInk">@color/acc_lime_ink</item>
+        <item name="vioAccentOnBg">@color/acc_lime_ink</item>
+        <item name="vioOnAccent">@color/ink</item>
     </style>
     <style name="VioAccent0Dk">
-        <item name="vioAccent">@color/acc_indigo_dk</item>
-        <item name="vioOnAccent">@color/on_dark</item>
+        <item name="vioAccent">@color/acc_lime</item>
+        <item name="vioAccentInk">@color/acc_lime_ink</item>
+        <item name="vioAccentOnBg">@color/acc_lime</item>
+        <item name="vioOnAccent">@color/ink</item>
     </style>
     <style name="VioAccent1">
-        <item name="vioAccent">@color/acc_blue</item>
-        <item name="vioOnAccent">@color/on_light</item>
+        <item name="vioAccent">@color/acc_mint</item>
+        <item name="vioAccentInk">@color/acc_mint_ink</item>
+        <item name="vioAccentOnBg">@color/acc_mint_ink</item>
+        <item name="vioOnAccent">@color/ink</item>
     </style>
     <style name="VioAccent1Dk">
-        <item name="vioAccent">@color/acc_blue_dk</item>
-        <item name="vioOnAccent">@color/on_dark</item>
+        <item name="vioAccent">@color/acc_mint</item>
+        <item name="vioAccentInk">@color/acc_mint_ink</item>
+        <item name="vioAccentOnBg">@color/acc_mint</item>
+        <item name="vioOnAccent">@color/ink</item>
     </style>
     <style name="VioAccent2">
-        <item name="vioAccent">@color/acc_teal</item>
-        <item name="vioOnAccent">@color/on_light</item>
+        <item name="vioAccent">@color/acc_amber</item>
+        <item name="vioAccentInk">@color/acc_amber_ink</item>
+        <item name="vioAccentOnBg">@color/acc_amber_ink</item>
+        <item name="vioOnAccent">@color/ink</item>
     </style>
     <style name="VioAccent2Dk">
-        <item name="vioAccent">@color/acc_teal_dk</item>
-        <item name="vioOnAccent">@color/on_dark</item>
+        <item name="vioAccent">@color/acc_amber</item>
+        <item name="vioAccentInk">@color/acc_amber_ink</item>
+        <item name="vioAccentOnBg">@color/acc_amber</item>
+        <item name="vioOnAccent">@color/ink</item>
     </style>
     <style name="VioAccent3">
-        <item name="vioAccent">@color/acc_green</item>
-        <item name="vioOnAccent">@color/on_light</item>
+        <item name="vioAccent">@color/acc_sky</item>
+        <item name="vioAccentInk">@color/acc_sky_ink</item>
+        <item name="vioAccentOnBg">@color/acc_sky_ink</item>
+        <item name="vioOnAccent">@color/ink</item>
     </style>
     <style name="VioAccent3Dk">
-        <item name="vioAccent">@color/acc_green_dk</item>
-        <item name="vioOnAccent">@color/on_dark</item>
-    </style>
-    <style name="VioAccent4">
-        <item name="vioAccent">@color/acc_orange</item>
-        <item name="vioOnAccent">@color/on_light</item>
-    </style>
-    <style name="VioAccent4Dk">
-        <item name="vioAccent">@color/acc_orange_dk</item>
-        <item name="vioOnAccent">@color/on_dark</item>
-    </style>
-    <style name="VioAccent5">
-        <item name="vioAccent">@color/acc_red</item>
-        <item name="vioOnAccent">@color/on_light</item>
-    </style>
-    <style name="VioAccent5Dk">
-        <item name="vioAccent">@color/acc_red_dk</item>
-        <item name="vioOnAccent">@color/on_dark</item>
-    </style>
-    <style name="VioAccent6">
-        <item name="vioAccent">@color/acc_pink</item>
-        <item name="vioOnAccent">@color/on_light</item>
-    </style>
-    <style name="VioAccent6Dk">
-        <item name="vioAccent">@color/acc_pink_dk</item>
-        <item name="vioOnAccent">@color/on_dark</item>
-    </style>
-    <style name="VioAccent7">
-        <item name="vioAccent">@color/acc_purple</item>
-        <item name="vioOnAccent">@color/on_light</item>
-    </style>
-    <style name="VioAccent7Dk">
-        <item name="vioAccent">@color/acc_purple_dk</item>
-        <item name="vioOnAccent">@color/on_dark</item>
-    </style>
-    <style name="VioAccent8">
-        <item name="vioAccent">@color/acc_gold</item>
-        <item name="vioOnAccent">@color/on_light</item>
-    </style>
-    <style name="VioAccent8Dk">
-        <item name="vioAccent">@color/acc_gold_dk</item>
-        <item name="vioOnAccent">@color/on_dark</item>
-    </style>
-    <style name="VioAccent9">
-        <item name="vioAccent">@color/acc_slate</item>
-        <item name="vioOnAccent">@color/on_light</item>
-    </style>
-    <style name="VioAccent9Dk">
-        <item name="vioAccent">@color/acc_slate_dk</item>
-        <item name="vioOnAccent">@color/on_dark</item>
+        <item name="vioAccent">@color/acc_sky</item>
+        <item name="vioAccentInk">@color/acc_sky_ink</item>
+        <item name="vioAccentOnBg">@color/acc_sky</item>
+        <item name="vioOnAccent">@color/ink</item>
     </style>
 
     <!-- App fonts -->
-    <style name="VioFont0"><item name="android:fontFamily">sans-serif</item></style>
-    <style name="VioFont1"><item name="android:fontFamily">serif</item></style>
+    <style name="VioFont0"><item name="android:fontFamily">@font/plus_jakarta_sans</item></style>
+    <style name="VioFont1"><item name="android:fontFamily">@font/instrument_serif</item></style>
     <style name="VioFont2"><item name="android:fontFamily">monospace</item></style>
     <style name="VioFont3"><item name="android:fontFamily">sans-serif-condensed</item></style>
 </resources>

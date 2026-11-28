@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/vioBg"
+    android:background="?attr/vioScreenBg"
     android:clickable="true"
     android:focusable="true"
     android:gravity="center"
@@ -19,9 +19,9 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="20dp"
-        android:fontFamily="serif"
+        android:fontFamily="@font/instrument_serif"
         android:text="Vio is locked"
-        android:textColor="?attr/vioText"
+        android:textColor="?attr/vioOnBg"
         android:textSize="28sp" />
 
     <TextView

@@ -8,35 +8,27 @@ import android.graphics.drawable.ColorDrawable
 import android.util.TypedValue
 import androidx.core.view.WindowInsetsControllerCompat
 
-/** Light / dark / system, accent colours, app font and text size. */
+/** Light (cream) / dark (emerald) / system, accent colours, app font and text size. */
 object VioTheme {
 
-    val ACCENT_NAMES = arrayOf(
-        "Indigo", "Blue", "Teal", "Green", "Orange", "Red", "Pink", "Purple", "Gold", "Slate"
-    )
+    val ACCENT_NAMES = arrayOf("Lime", "Mint", "Amber", "Sky")
 
-    // What the swatches show (same colours as res/values/colors.xml)
+    // What the swatches show: the bright fill colour of each accent (same as res/values/colors.xml)
     val ACCENT_LIGHT = intArrayOf(
-        0xFF4B42F0.toInt(), 0xFF1A67D2.toInt(), 0xFF0B8A7A.toInt(), 0xFF198A3A.toInt(), 0xFFD9560B.toInt(),
-        0xFFD92D3A.toInt(), 0xFFD61F7A.toInt(), 0xFF8B2FD0.toInt(), 0xFFA66A00.toInt(), 0xFF4B5563.toInt()
+        0xFFD5F36B.toInt(), 0xFF7CE0B5.toInt(), 0xFFF2C14E.toInt(), 0xFF8FD3F4.toInt()
     )
-    val ACCENT_DARK = intArrayOf(
-        0xFF8F89FF.toInt(), 0xFF6AA6FF.toInt(), 0xFF34D3BE.toInt(), 0xFF4ADE80.toInt(), 0xFFFF9142.toInt(),
-        0xFFFF7480.toInt(), 0xFFFF7FBC.toInt(), 0xFFC58BFF.toInt(), 0xFFF5C542.toInt(), 0xFFAAB3C2.toInt()
-    )
+    val ACCENT_DARK = ACCENT_LIGHT
 
     private val ACCENT_STYLES = intArrayOf(
-        R.style.VioAccent0, R.style.VioAccent1, R.style.VioAccent2, R.style.VioAccent3, R.style.VioAccent4,
-        R.style.VioAccent5, R.style.VioAccent6, R.style.VioAccent7, R.style.VioAccent8, R.style.VioAccent9
+        R.style.VioAccent0, R.style.VioAccent1, R.style.VioAccent2, R.style.VioAccent3
     )
     private val ACCENT_STYLES_DK = intArrayOf(
-        R.style.VioAccent0Dk, R.style.VioAccent1Dk, R.style.VioAccent2Dk, R.style.VioAccent3Dk, R.style.VioAccent4Dk,
-        R.style.VioAccent5Dk, R.style.VioAccent6Dk, R.style.VioAccent7Dk, R.style.VioAccent8Dk, R.style.VioAccent9Dk
+        R.style.VioAccent0Dk, R.style.VioAccent1Dk, R.style.VioAccent2Dk, R.style.VioAccent3Dk
     )
     private val FONT_STYLES = intArrayOf(R.style.VioFont0, R.style.VioFont1, R.style.VioFont2, R.style.VioFont3)
 
     val FONT_NAMES = arrayOf("Default", "Serif", "Monospace", "Condensed")
-    val THEME_NAMES = arrayOf("Same as phone", "Light", "Dark")
+    val THEME_NAMES = arrayOf("Same as phone", "Cream (light)", "Emerald (dark)")
     val TEXT_SCALES = intArrayOf(85, 100, 115, 130)
     val TEXT_SCALE_NAMES = arrayOf("Small", "Default", "Large", "Extra large")
 
@@ -59,7 +51,7 @@ object VioTheme {
         val bg = attrColor(a, R.attr.vioBg)
         a.window.setBackgroundDrawable(ColorDrawable(bg))
         a.window.statusBarColor = bg
-        a.window.navigationBarColor = attrColor(a, R.attr.vioSurface)
+        a.window.navigationBarColor = attrColor(a, R.attr.vioNavBar)
     }
 
     /** Status / navigation bar icons: dark on light themes, light on dark ones. Needs the layout to exist. */

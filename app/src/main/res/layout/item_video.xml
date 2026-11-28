@@ -62,7 +62,7 @@
             android:layout_height="4dp"
             android:layout_marginTop="6dp"
             android:max="100"
-            android:progressTint="?attr/vioAccent"
+            android:progressTint="?attr/vioAccentInk"
             android:visibility="gone" />
 
         <TextView
@@ -72,7 +72,7 @@
             android:layout_marginTop="4dp"
             android:ellipsize="end"
             android:maxLines="2"
-            android:textColor="?attr/vioAccent"
+            android:textColor="?attr/vioAccentInk"
             android:textSize="12sp"
             android:visibility="gone" />
     </LinearLayout>
@@ -97,7 +97,7 @@
         android:focusable="true"
         android:padding="9dp"
         android:src="@drawable/ic_pause"
-        android:tint="?attr/vioAccent"
+        android:tint="?attr/vioAccentInk"
         android:visibility="gone" />
 
     <ImageView
@@ -116,7 +116,7 @@
         android:id="@+id/vCheck"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:buttonTint="?attr/vioAccent"
+        android:buttonTint="?attr/vioAccentInk"
         android:clickable="false"
         android:focusable="false" />
 

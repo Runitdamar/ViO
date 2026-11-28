@@ -17,7 +17,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center"
-            android:textColor="?attr/vioAccent"
+            android:textColor="?attr/vioAccentInk"
             android:textSize="17sp"
             android:textStyle="bold" />
     </FrameLayout>

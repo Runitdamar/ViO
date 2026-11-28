@@ -1,45 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Light palette -->
-    <color name="light_bg">#F6F6F8</color>
-    <color name="light_surface">#FFFFFF</color>
-    <color name="light_text">#111114</color>
-    <color name="light_subtext">#7C7C86</color>
-    <color name="light_border">#E8E8EE</color>
-    <color name="light_avatar">#F1F1F5</color>
-    <color name="light_dark">#111114</color>
-    <!-- Dark palette -->
-    <color name="dark_bg">#0D0D11</color>
-    <color name="dark_surface">#1A1A20</color>
-    <color name="dark_text">#F1F1F5</color>
-    <color name="dark_subtext">#9D9DA8</color>
-    <color name="dark_border">#2B2B34</color>
-    <color name="dark_avatar">#26262E</color>
-    <color name="dark_dark">#ECECF1</color>
+    <!-- Emerald look (used by the "Dark" theme): green screen, cream cards, ink bar -->
+    <color name="emerald_bg">#128560</color>
+    <color name="emerald_bg_mid">#0B6B4F</color>
+    <color name="emerald_bg_bottom">#06503B</color>
+    <color name="emerald_surface">#FBF8EE</color>
+    <color name="emerald_text">#0B1A14</color>
+    <color name="emerald_subtext">#55635A</color>
+    <color name="emerald_border">#E0DAC2</color>
+    <color name="emerald_avatar">#E2EBDB</color>
+    <color name="emerald_ink">#0B1A14</color>
+    <color name="emerald_on_bg">#F4EFE2</color>
+    <color name="emerald_on_bg_sub">#CFE3D6</color>
+    <color name="emerald_island">#0D1D17</color>
+    <color name="emerald_on_island">#F4EFE2</color>
+
+    <!-- Cream look (used by the "Light" theme) -->
+    <color name="cream_bg">#F6F1E3</color>
+    <color name="cream_bg_mid">#F0EAD8</color>
+    <color name="cream_bg_bottom">#E8E1CA</color>
+    <color name="cream_surface">#FFFDF6</color>
+    <color name="cream_text">#0B1A14</color>
+    <color name="cream_subtext">#5A675F</color>
+    <color name="cream_border">#DDD5BC</color>
+    <color name="cream_avatar">#E4EBDD</color>
+    <color name="cream_ink">#0B1A14</color>
+    <color name="cream_on_bg">#0B1A14</color>
+    <color name="cream_on_bg_sub">#4C5A52</color>
+    <color name="cream_island">#0D1D17</color>
+    <color name="cream_on_island">#F4EFE2</color>
+
     <!-- Same in every theme -->
+    <color name="ink">#0B1A14</color>
     <color name="vio_red">#EF4444</color>
     <color name="vio_green">#16A34A</color>
     <color name="ic_launcher_background">#000000</color>
-    <color name="on_light">#FFFFFF</color>
-    <color name="on_dark">#0B0B10</color>
-    <color name="acc_indigo">#4B42F0</color>
-    <color name="acc_indigo_dk">#8F89FF</color>
-    <color name="acc_blue">#1A67D2</color>
-    <color name="acc_blue_dk">#6AA6FF</color>
-    <color name="acc_teal">#0B8A7A</color>
-    <color name="acc_teal_dk">#34D3BE</color>
-    <color name="acc_green">#198A3A</color>
-    <color name="acc_green_dk">#4ADE80</color>
-    <color name="acc_orange">#D9560B</color>
-    <color name="acc_orange_dk">#FF9142</color>
-    <color name="acc_red">#D92D3A</color>
-    <color name="acc_red_dk">#FF7480</color>
-    <color name="acc_pink">#D61F7A</color>
-    <color name="acc_pink_dk">#FF7FBC</color>
-    <color name="acc_purple">#8B2FD0</color>
-    <color name="acc_purple_dk">#C58BFF</color>
-    <color name="acc_gold">#A66A00</color>
-    <color name="acc_gold_dk">#F5C542</color>
-    <color name="acc_slate">#4B5563</color>
-    <color name="acc_slate_dk">#AAB3C2</color>
+
+    <!-- Accents: the bright colour fills pills and buttons, the "ink" colour is for text and icons on cream -->
+    <color name="acc_lime">#D5F36B</color>
+    <color name="acc_lime_ink">#0B6B4F</color>
+    <color name="acc_mint">#7CE0B5</color>
+    <color name="acc_mint_ink">#0A7F5A</color>
+    <color name="acc_amber">#F2C14E</color>
+    <color name="acc_amber_ink">#9A6400</color>
+    <color name="acc_sky">#8FD3F4</color>
+    <color name="acc_sky_ink">#14689A</color>
 </resources>

@@ -24,6 +24,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
+import android.transition.TransitionManager
 import android.util.LruCache
 import android.util.TypedValue
 import android.view.Gravity
@@ -63,6 +64,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -71,7 +73,10 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -102,6 +107,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tileStop: View
     private lateinit var lblRec: TextView
     private lateinit var lblDownload: TextView
+    private lateinit var lblRecSub: TextView
+    private lateinit var recDot: ImageView
+    private lateinit var dlRing: RingView
+    private lateinit var homeAvatarLetter: TextView
+    private lateinit var shieldsLabel: TextView
+    private lateinit var shieldsCount: TextView
+    private lateinit var shieldsSwitch: SwitchCompat
+    private lateinit var shieldsBars: BarsView
 
     // Browse
     private lateinit var webContainer: FrameLayout
@@ -211,6 +224,9 @@ class MainActivity : AppCompatActivity() {
     // Bottom nav
     private lateinit var navIcons: List<ImageView>
     private lateinit var navTexts: List<TextView>
+    private lateinit var navItems: List<View>
+    private lateinit var navIsland: LinearLayout
+    private lateinit var navTabCount: TextView
 
     // Tabs
     private val tabs = ArrayList<Tab>()
@@ -249,6 +265,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var homeBrandText: TextView
     private lateinit var homeSearchRow: View
     private lateinit var homeTiles: View
+    private lateinit var homeShields: View
     private lateinit var shortcutsHeader: TextView
     private lateinit var recentHeader: TextView
     private var appliedDark = false
@@ -476,6 +493,14 @@ class MainActivity : AppCompatActivity() {
         tileStop = findViewById(R.id.tileStop)
         lblRec = findViewById(R.id.lblRec)
         lblDownload = findViewById(R.id.lblDownload)
+        lblRecSub = findViewById(R.id.lblRecSub)
+        recDot = findViewById(R.id.recDot)
+        dlRing = findViewById(R.id.dlRing)
+        homeAvatarLetter = findViewById(R.id.homeAvatarLetter)
+        shieldsLabel = findViewById(R.id.shieldsLabel)
+        shieldsCount = findViewById(R.id.shieldsCount)
+        shieldsSwitch = findViewById(R.id.shieldsSwitch)
+        shieldsBars = findViewById(R.id.shieldsBars)
 
         webContainer = findViewById(R.id.webContainer)
         urlBar = findViewById(R.id.urlBar)
@@ -500,6 +525,7 @@ class MainActivity : AppCompatActivity() {
         homeBrandText = findViewById(R.id.homeBrandText)
         homeSearchRow = findViewById(R.id.homeSearchRow)
         homeTiles = findViewById(R.id.homeTiles)
+        homeShields = findViewById(R.id.homeShields)
         shortcutsHeader = findViewById(R.id.shortcutsHeader)
         recentHeader = findViewById(R.id.recentHeader)
         swSuggest = findViewById(R.id.swSuggest)
@@ -564,6 +590,14 @@ class MainActivity : AppCompatActivity() {
         dlPauseAll = findViewById(R.id.dlPauseAll)
         dlResumeAll = findViewById(R.id.dlResumeAll)
 
+        navIsland = findViewById(R.id.navIsland)
+        navTabCount = findViewById(R.id.navTabCount)
+        navItems = listOf(
+            findViewById<View>(R.id.navHome),
+            findViewById<View>(R.id.navTabs),
+            findViewById<View>(R.id.navBookmarks),
+            findViewById<View>(R.id.navMore)
+        )
         navIcons = listOf(
             findViewById<ImageView>(R.id.iconHome),
             findViewById<ImageView>(R.id.iconTabs),
@@ -626,6 +660,13 @@ class MainActivity : AppCompatActivity() {
         tileRec.setOnClickListener { startManual() }
         tileStop.setOnClickListener { stopManual() }
         findViewById<View>(R.id.tileDownload).setOnClickListener { openDownloads() }
+        findViewById<SplitTileView>(R.id.tileSplit).apply {
+            onNewTab = { newTab(false) }
+            onPrivate = { newTab(true) }
+        }
+        findViewById<View>(R.id.homeAvatar).setOnClickListener { showScreen(Screen.SETTINGS, 3) }
+        homeShields.setOnClickListener { showScreen(Screen.SETTINGS, 3) }
+        shieldsSwitch.setOnClickListener { setShields(shieldsSwitch.isChecked) }
 
         // Browse
         btnTools.setOnClickListener { showToolsCard() }
@@ -739,11 +780,20 @@ class MainActivity : AppCompatActivity() {
         placeholderView.visibility = if (s == Screen.PLACEHOLDER) View.VISIBLE else View.GONE
         settingsView.visibility = if (s == Screen.SETTINGS) View.VISIBLE else View.GONE
 
+        // Floating bar: the open page grows into an accent pill with its name, the others stay as icons
+        TransitionManager.beginDelayedTransition(navIsland)
         for (i in navIcons.indices) {
-            val c = color(if (i == nav) R.attr.vioAccent else R.attr.vioSubtext)
+            val sel = i == nav
+            val c = color(if (sel) R.attr.vioOnAccent else R.attr.vioOnIsland)
             navIcons[i].setColorFilter(c)
             navTexts[i].setTextColor(c)
+            navTexts[i].visibility = if (sel) View.VISIBLE else View.GONE
+            if (sel) navItems[i].setBackgroundResource(R.drawable.bg_nav_on) else navItems[i].background = null
+            val lp = navItems[i].layoutParams as LinearLayout.LayoutParams
+            lp.weight = if (sel) 2.2f else 1f
+            navItems[i].layoutParams = lp
         }
+        navTabCount.setTextColor(color(if (nav == 1) R.attr.vioOnAccent else R.attr.vioOnIsland))
 
         if (s != Screen.BROWSE) {
             hideDetectCard()
@@ -791,16 +841,24 @@ class MainActivity : AppCompatActivity() {
         showScreen(Screen.PLACEHOLDER, nav)
     }
 
+    private fun setShields(on: Boolean) {
+        Settings.blockAds = on
+        reinstallDocScripts()
+        updateUi()
+    }
+
     private fun applyHomeMode() {
+        val gn = Settings.greetName
+        homeAvatarLetter.text = (if (gn.isNotEmpty()) gn.take(1) else "V").uppercase()
         if (homePrivate) {
             greeting.text = "Private browsing."
-            greeting.setTextColor(color(R.attr.vioAccent))
+            greeting.setTextColor(color(R.attr.vioAccentOnBg))
             homeSubtitle.text = "Pages you visit here won't be saved to Recent"
             recentSection.visibility = View.GONE
         } else {
             greeting.text = greetingText()
-            greeting.setTextColor(color(R.attr.vioText))
-            homeSubtitle.text = "Search the web or type a URL"
+            greeting.setTextColor(color(R.attr.vioOnBg))
+            homeSubtitle.text = SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date())
             recentSection.visibility = if (Settings.showRecent) View.VISIBLE else View.GONE
         }
     }
@@ -1100,7 +1158,7 @@ class MainActivity : AppCompatActivity() {
             wv,
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
-        holder.setColorSchemeColors(color(R.attr.vioAccent))
+        holder.setColorSchemeColors(color(R.attr.vioAccentInk))
         holder.setProgressBackgroundColorSchemeColor(color(R.attr.vioSurface))
         holder.setOnChildScrollUpCallback { _, _ -> wv.scrollY > 0 }
         holder.setOnRefreshListener {
@@ -1522,22 +1580,24 @@ class MainActivity : AppCompatActivity() {
         box.isClickable = true
         box.isFocusable = true
 
+        val isAdd = letter == "+"
         val av = TextView(this)
         av.text = letter
         av.gravity = Gravity.CENTER
-        av.setTextColor(color(R.attr.vioAccent))
-        av.textSize = 18f
-        av.typeface = android.graphics.Typeface.DEFAULT_BOLD
-        av.setBackgroundResource(R.drawable.bg_avatar)
-        box.addView(av, LinearLayout.LayoutParams(dp(48), dp(48)))
+        av.setTextColor(color(if (isAdd) R.attr.vioOnBg else R.attr.vioText))
+        av.textSize = if (isAdd) 26f else 24f
+        av.typeface = ResourcesCompat.getFont(this, R.font.instrument_serif)
+        av.setBackgroundResource(if (isAdd) R.drawable.bg_circle_dashed else R.drawable.bg_circle_card)
+        if (!isAdd) av.elevation = dp(5).toFloat()
+        box.addView(av, LinearLayout.LayoutParams(dp(56), dp(56)))
 
         val tv = TextView(this)
         tv.text = label
         tv.maxLines = 1
         tv.ellipsize = android.text.TextUtils.TruncateAt.END
-        tv.textSize = 12f
+        tv.textSize = 11.5f
         tv.gravity = Gravity.CENTER
-        tv.setTextColor(if (wallpaperOn()) Color.WHITE else color(R.attr.vioText))
+        tv.setTextColor(if (wallpaperOn()) Color.WHITE else color(R.attr.vioOnBg))
         val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         lp.topMargin = dp(6)
         box.addView(tv, lp)
@@ -2279,7 +2339,7 @@ class MainActivity : AppCompatActivity() {
     private fun sectionHeader(text: String, onClick: (() -> Unit)?): TextView {
         val tv = TextView(this)
         tv.text = text
-        tv.setTextColor(color(R.attr.vioAccent))
+        tv.setTextColor(color(R.attr.vioAccentOnBg))
         tv.textSize = 12f
         tv.typeface = android.graphics.Typeface.DEFAULT_BOLD
         tv.setPadding(dp(4), dp(10), dp(4), dp(8))
@@ -2294,7 +2354,7 @@ class MainActivity : AppCompatActivity() {
     private fun emptyNote(text: String): TextView {
         val tv = TextView(this)
         tv.text = text
-        tv.setTextColor(color(R.attr.vioSubtext))
+        tv.setTextColor(color(R.attr.vioOnBgSub))
         tv.textSize = 14f
         tv.setPadding(0, dp(24), 0, dp(24))
         return tv
@@ -2304,7 +2364,7 @@ class MainActivity : AppCompatActivity() {
         for (i in chips.indices) {
             val on = i == tabFilter
             chips[i].setBackgroundResource(if (on) R.drawable.bg_chip_on else R.drawable.bg_chip)
-            chips[i].setTextColor(color(if (on) R.attr.vioSurface else R.attr.vioText))
+            chips[i].setTextColor(color(if (on) R.attr.vioOnAccent else R.attr.vioText))
         }
 
         tabsList.removeAllViews()
@@ -2797,7 +2857,7 @@ class MainActivity : AppCompatActivity() {
         applyThumb(dcThumb, item.thumb)
 
         dcAction.alpha = 1f
-        dcStatus.setTextColor(color(R.attr.vioAccent))
+        dcStatus.setTextColor(color(R.attr.vioAccentInk))
         when (item.state) {
             VideoItem.State.IDLE -> {
                 dcProgress.visibility = View.GONE
@@ -3018,7 +3078,7 @@ class MainActivity : AppCompatActivity() {
         play.visibility = if (!item.generic && item.problem == null && item.state != VideoItem.State.DONE) View.VISIBLE else View.GONE
         play.setOnClickListener { playItem(item) }
 
-        status.setTextColor(color(R.attr.vioAccent))
+        status.setTextColor(color(R.attr.vioAccentInk))
         action.visibility = View.GONE
         cancel.visibility = View.GONE
         done.visibility = View.GONE
@@ -3184,25 +3244,34 @@ class MainActivity : AppCompatActivity() {
         val saving = RecorderService.isSaving
         val items = currentTab?.sniffer?.list() ?: emptyList()
         val active = DownloadCenter.all().filter { it.isBusy() }
-        val dlText = if (active.isNotEmpty()) {
-            val p = active[0].progress
-            if (p in 0..100) "$p%" else "..."
-        } else {
-            "${items.size}"
-        }
 
         // Home tiles
-        lblRec.text = if (saving) "Saving" else "Rec"
-        tileRec.setBackgroundResource(if (rec) R.drawable.bg_tile_rec else R.drawable.bg_tile)
+        lblRec.text = if (saving) "Saving" else if (rec) "Recording" else "Record"
+        lblRecSub.text = if (saving) "Please wait" else if (rec) "Tap the square to stop" else "Screen and sound"
+        tileRec.setBackgroundResource(if (rec) R.drawable.bg_tile_ink_rec else R.drawable.bg_tile_ink)
+        recDot.setColorFilter(color(if (rec) R.color.vio_red else R.color.ink))
         tileStop.alpha = if (rec) 1f else 0.4f
-        lblDownload.text = "Download\n$dlText"
+        lblDownload.text = when {
+            active.isNotEmpty() -> "${active.size} active"
+            items.isNotEmpty() -> "${items.size} found"
+            else -> "None active"
+        }
+        val pcts = active.map { it.progress }.filter { it in 0..100 }
+        dlRing.progress = if (pcts.isEmpty()) 0f else pcts.average().toFloat() / 100f
+        if (screen == Screen.HOME) {
+            shieldsLabel.text = if (Settings.blockAds) "SHIELDS · ON" else "SHIELDS · OFF"
+            shieldsSwitch.isChecked = Settings.blockAds
+            shieldsCount.text = java.text.NumberFormat.getIntegerInstance().format(Settings.blockedThisWeek())
+            shieldsBars.set(Settings.blockedDays())
+        }
 
         // URL bar tools icon: red while recording
-        btnTools.setColorFilter(color(if (rec) R.color.vio_red else R.attr.vioAccent))
+        btnTools.setColorFilter(color(if (rec) R.color.vio_red else R.attr.vioAccentInk))
         tabCount.text = "${tabs.size}"
+        navTabCount.text = "${tabs.size}"
         val shieldHost = currentTab?.let { hostOf(it.url) } ?: ""
         val shieldOn = Settings.blockAds && !Settings.shieldsOffFor(shieldHost)
-        btnShield.setColorFilter(color(if (shieldOn) R.attr.vioAccent else R.attr.vioSubtext))
+        btnShield.setColorFilter(color(if (shieldOn) R.attr.vioAccentInk else R.attr.vioSubtext))
         val plainHttp = currentTab?.url?.startsWith("http://") == true
         btnSite.setColorFilter(color(if (plainHttp) R.color.vio_red else R.attr.vioSubtext))
 
@@ -3243,9 +3312,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyDlTab() {
         dlTabFound.setBackgroundResource(if (!showSaved) R.drawable.bg_chip_on else R.drawable.bg_chip)
-        dlTabFound.setTextColor(color(if (!showSaved) R.attr.vioSurface else R.attr.vioText))
+        dlTabFound.setTextColor(color(if (!showSaved) R.attr.vioOnAccent else R.attr.vioText))
         dlTabSaved.setBackgroundResource(if (showSaved) R.drawable.bg_chip_on else R.drawable.bg_chip)
-        dlTabSaved.setTextColor(color(if (showSaved) R.attr.vioSurface else R.attr.vioText))
+        dlTabSaved.setTextColor(color(if (showSaved) R.attr.vioOnAccent else R.attr.vioText))
         dlFoundHeader.visibility = if (showSaved) View.GONE else View.VISIBLE
         dlFoundFrame.visibility = if (showSaved) View.GONE else View.VISIBLE
         libPanel.visibility = if (showSaved) View.VISIBLE else View.GONE
@@ -3358,7 +3427,7 @@ class MainActivity : AppCompatActivity() {
             val tv = libChips[i]
             tv.text = if (n > 0) v.label + " " + n else v.label
             tv.setBackgroundResource(if (on) R.drawable.bg_chip_on else R.drawable.bg_chip)
-            tv.setTextColor(color(if (on) R.attr.vioSurface else R.attr.vioText))
+            tv.setTextColor(color(if (on) R.attr.vioOnAccent else R.attr.vioText))
         }
     }
 
@@ -3392,7 +3461,7 @@ class MainActivity : AppCompatActivity() {
 
     private val catColors: IntArray
         get() = intArrayOf(
-            color(R.attr.vioAccent), // video
+            color(R.attr.vioAccentInk), // video
             0xFF16A34A.toInt(), // audio
             0xFFF59E0B.toInt(), // docs
             0xFFEC4899.toInt(), // images
@@ -4278,14 +4347,14 @@ class MainActivity : AppCompatActivity() {
             wallpaperScrim.setBackgroundColor(Color.argb(Settings.wallpaperDim * 255 / 100, 0, 0, 0))
         }
         // Text that sits straight on the picture
-        val main = if (show) Color.WHITE else color(R.attr.vioText)
-        val sub = if (show) 0xCCFFFFFF.toInt() else color(R.attr.vioSubtext)
+        val main = if (show) Color.WHITE else color(R.attr.vioOnBg)
+        val sub = if (show) 0xCCFFFFFF.toInt() else color(R.attr.vioOnBgSub)
         homeBrandText.setTextColor(main)
         shortcutsHeader.setTextColor(main)
         recentHeader.setTextColor(main)
         homeSubtitle.setTextColor(sub)
         if (!homePrivate) greeting.setTextColor(main)
-        seeAll.setTextColor(if (show) Color.WHITE else color(R.attr.vioAccent))
+        seeAll.setTextColor(if (show) Color.WHITE else color(R.attr.vioAccentOnBg))
     }
 
     private fun showWallpaperDialog() {
@@ -4339,7 +4408,7 @@ class MainActivity : AppCompatActivity() {
             tv.text = text
             tv.gravity = Gravity.CENTER
             tv.textSize = 14f
-            tv.setTextColor(color(R.attr.vioAccent))
+            tv.setTextColor(color(R.attr.vioAccentInk))
             tv.setBackgroundResource(R.drawable.bg_btn_light)
             tv.isClickable = true
             tv.isFocusable = true
@@ -4435,7 +4504,7 @@ class MainActivity : AppCompatActivity() {
         val groups = mapOf(
             "greeting" to listOf<View>(greeting, homeSubtitle),
             "search" to listOf<View>(homeSearchRow),
-            "tiles" to listOf<View>(homeTiles),
+            "tiles" to listOf<View>(homeTiles, homeShields),
             "shortcuts" to listOf<View>(shortcutsSection),
             "recent" to listOf<View>(recentSection)
         )
@@ -4451,6 +4520,7 @@ class MainActivity : AppCompatActivity() {
         greeting.visibility = if (showGreet) View.VISIBLE else View.GONE
         homeSubtitle.visibility = if (showGreet) View.VISIBLE else View.GONE
         homeTiles.visibility = if (Settings.showTiles) View.VISIBLE else View.GONE
+        homeShields.visibility = homeTiles.visibility
     }
 
     private fun showHomeLayoutDialog() {
@@ -4477,7 +4547,7 @@ class MainActivity : AppCompatActivity() {
                 tv.textSize = 13f
                 val on = homeLayoutName() == name
                 tv.setBackgroundResource(if (on) R.drawable.bg_chip_on else R.drawable.bg_chip)
-                tv.setTextColor(color(if (on) R.attr.vioSurface else R.attr.vioText))
+                tv.setTextColor(color(if (on) R.attr.vioOnAccent else R.attr.vioText))
                 tv.isClickable = true
                 tv.isFocusable = true
                 tv.setOnClickListener {
@@ -4515,7 +4585,7 @@ class MainActivity : AppCompatActivity() {
                     a.text = text
                     a.gravity = Gravity.CENTER
                     a.textSize = 16f
-                    a.setTextColor(color(if (enabled) R.attr.vioAccent else R.attr.vioBorder))
+                    a.setTextColor(color(if (enabled) R.attr.vioAccentInk else R.attr.vioBorder))
                     if (enabled) {
                         a.isClickable = true
                         a.isFocusable = true
@@ -4556,7 +4626,7 @@ class MainActivity : AppCompatActivity() {
             val cols = TextView(this)
             cols.text = "Shortcuts per row:  " + Settings.shortcutCols + "   (tap to change)"
             cols.textSize = 14f
-            cols.setTextColor(color(R.attr.vioAccent))
+            cols.setTextColor(color(R.attr.vioAccentInk))
             cols.setPadding(0, dp(14), 0, dp(6))
             cols.isClickable = true
             cols.setOnClickListener {
@@ -4609,6 +4679,9 @@ class MainActivity : AppCompatActivity() {
         val hide = browseFs || (Settings.hideBottomBar && screen == Screen.BROWSE)
         bottomNav.visibility = if (hide) View.GONE else View.VISIBLE
         navDivider.visibility = if (hide) View.GONE else View.VISIBLE
+        // On a web page the bar sits a little lower so the page keeps more room
+        val onPage = screen == Screen.BROWSE
+        bottomNav.setPadding(dp(20), dp(if (onPage) 4 else 6), dp(20), dp(if (onPage) 8 else 16))
     }
 
     private fun toolbarSummary(): String {
@@ -5111,6 +5184,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         uiHandler.removeCallbacks(syncRunnable)
+        Settings.flushBlocked()
         super.onPause()
     }
 

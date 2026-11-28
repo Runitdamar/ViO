@@ -52,6 +52,58 @@ object Settings {
         prefs.edit().putStringSet("shields_off", set).apply()
     }
 
+    // ---- how many trackers Shields stopped (last 7 days) ----
+
+    private val blockedPending = java.util.concurrent.atomic.AtomicInteger(0)
+
+    private fun today(): Long {
+        val now = System.currentTimeMillis()
+        return (now + java.util.TimeZone.getDefault().getOffset(now)) / 86_400_000L
+    }
+
+    /** Counts per day, oldest first, today last. */
+    @Synchronized
+    private fun loadDays(): IntArray {
+        val raw = prefs.getString("blocked_days", "") ?: ""
+        val last = prefs.getLong("blocked_last_day", -1L)
+        val parts = raw.split(',')
+        val saved = IntArray(7) { i -> parts.getOrNull(i)?.toIntOrNull() ?: 0 }
+        val shift = if (last < 0L) 7 else (today() - last).toInt().coerceIn(0, 7)
+        val out = IntArray(7)
+        for (j in 0 until 7) {
+            val src = j + shift
+            out[j] = if (src in 0..6) saved[src] else 0
+        }
+        return out
+    }
+
+    @Synchronized
+    fun flushBlocked() {
+        val n = blockedPending.getAndSet(0)
+        if (n <= 0) return
+        val days = loadDays()
+        days[6] += n
+        prefs.edit()
+            .putString("blocked_days", days.joinToString(","))
+            .putLong("blocked_last_day", today())
+            .apply()
+    }
+
+    /** Called once for every request Shields blocks. */
+    fun addBlocked() {
+        if (blockedPending.incrementAndGet() >= 25) flushBlocked()
+    }
+
+    /** Per-day counts for the last 7 days (today last), including the ones not saved yet. */
+    @Synchronized
+    fun blockedDays(): IntArray {
+        val d = loadDays()
+        d[6] += blockedPending.get()
+        return d
+    }
+
+    fun blockedThisWeek(): Int = blockedDays().sum()
+
     /** How many downloads run at the same time (1-3). */
     var maxDownloads: Int
         get() = prefs.getInt("max_downloads", 2).coerceIn(1, 3)
@@ -107,10 +159,13 @@ object Settings {
         get() = prefs.getInt("theme_mode", 0).coerceIn(0, 2)
         set(v) = prefs.edit().putInt("theme_mode", v).apply()
 
-    /** Index into the accent colour list (see VioTheme). */
+    /** Index into the accent colour list (see VioTheme). Old saved colours that no longer exist fall back to Lime. */
     var accent: Int
-        get() = prefs.getInt("accent", 0).coerceIn(0, 9)
-        set(v) = prefs.edit().putInt("accent", v).apply()
+        get() {
+            val v = prefs.getInt("accent", 0)
+            return if (v in 0..3) v else 0
+        }
+        set(v) = prefs.edit().putInt("accent", v.coerceIn(0, 3)).apply()
 
     /** App font: 0 default, 1 serif, 2 monospace, 3 condensed. */
     var uiFont: Int

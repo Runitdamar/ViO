@@ -15,6 +15,8 @@
         <item name="vioOnBgSub">@color/cream_on_bg_sub</item>
         <item name="vioIsland">@color/cream_island</item>
         <item name="vioOnIsland">@color/cream_on_island</item>
+        <item name="vioGhostCircle">@drawable/bg_ghost_circle_lt</item>
+        <item name="vioGhostPill">@drawable/bg_ghost_pill_lt</item>
         <item name="vioAccent">@color/acc_lime</item>
         <item name="vioAccentInk">@color/acc_lime_ink</item>
         <item name="vioAccentOnBg">@color/acc_lime_ink</item>
@@ -68,6 +70,8 @@
         <item name="vioOnBgSub">@color/cream_on_bg_sub</item>
         <item name="vioIsland">@color/cream_island</item>
         <item name="vioOnIsland">@color/cream_on_island</item>
+        <item name="vioGhostCircle">@drawable/bg_ghost_circle_lt</item>
+        <item name="vioGhostPill">@drawable/bg_ghost_pill_lt</item>
         <item name="colorPrimary">?attr/vioAccentInk</item>
         <item name="colorAccent">?attr/vioAccentInk</item>
         <item name="android:windowBackground">?attr/vioBg</item>
@@ -92,6 +96,8 @@
         <item name="vioOnBgSub">@color/emerald_on_bg_sub</item>
         <item name="vioIsland">@color/emerald_island</item>
         <item name="vioOnIsland">@color/emerald_on_island</item>
+        <item name="vioGhostCircle">@drawable/bg_ghost_circle</item>
+        <item name="vioGhostPill">@drawable/bg_ghost_pill</item>
         <item name="colorPrimary">?attr/vioAccentInk</item>
         <item name="colorAccent">?attr/vioAccentInk</item>
         <item name="android:windowBackground">?attr/vioBg</item>
@@ -151,6 +157,31 @@
         <item name="vioAccentInk">@color/acc_sky_ink</item>
         <item name="vioAccentOnBg">@color/acc_sky</item>
         <item name="vioOnAccent">@color/ink</item>
+    </style>
+
+    <!-- Bottom sheet (new group, move to group) and the ink confirm card. The views set their own colours. -->
+    <style name="VioSheetAnim">
+        <item name="android:windowEnterAnimation">@anim/sheet_in</item>
+        <item name="android:windowExitAnimation">@anim/sheet_out</item>
+    </style>
+
+    <style name="VioSheet" parent="Theme.AppCompat.Light.Dialog">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@style/VioSheetAnim</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.5</item>
+    </style>
+
+    <style name="VioConfirm" parent="Theme.AppCompat.Light.Dialog">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.66</item>
     </style>
 
     <!-- App fonts -->

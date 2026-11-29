@@ -38,6 +38,11 @@ object Settings {
         get() = prefs.getBoolean("lock_private", false)
         set(v) = prefs.edit().putBoolean("lock_private", v).apply()
 
+    /** Ask before deleting a tab group ("Don't ask again" on the confirm card turns this off). */
+    var askDeleteGroup: Boolean
+        get() = prefs.getBoolean("ask_delete_group", true)
+        set(v) = prefs.edit().putBoolean("ask_delete_group", v).apply()
+
     /** Sites where the user switched Shields off. */
     private fun offSet(): MutableSet<String> =
         HashSet(prefs.getStringSet("shields_off", emptySet()) ?: emptySet())

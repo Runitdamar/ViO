@@ -3,12 +3,14 @@ package com.runit.webrecorder
 import android.Manifest
 import java.util.concurrent.atomic.AtomicBoolean
 import android.annotation.SuppressLint
+import android.app.Dialog
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -45,13 +47,16 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -82,7 +87,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : AppCompatActivity() {
 
-    private enum class Screen { HOME, BROWSE, TABS, DOWNLOADS, SETTINGS, PLACEHOLDER }
+    private enum class Screen { HOME, BROWSE, TABS, GROUPS, GROUP, DOWNLOADS, SETTINGS, PLACEHOLDER }
 
     private data class Recent(val title: String, val url: String, val time: Long)
 
@@ -160,6 +165,26 @@ class MainActivity : AppCompatActivity() {
     // Tabs screen
     private lateinit var tabsList: LinearLayout
     private lateinit var chips: List<TextView>
+    private lateinit var tabsScroll: ScrollView
+    private lateinit var tabsMenu: View
+    private lateinit var tabsCancel: View
+    private lateinit var tabsSearchRow: View
+    private lateinit var tabsBar: View
+    private lateinit var tabsSelBar: View
+    private lateinit var selGroupLabel: TextView
+    private lateinit var selPinIcon: ImageView
+    private lateinit var selActions: List<View>
+
+    // Groups and Group screens
+    private lateinit var groupsView: View
+    private lateinit var groupView: View
+    private lateinit var groupsList: LinearLayout
+    private lateinit var groupsSearch: EditText
+    private lateinit var groupDot: View
+    private lateinit var groupDotCore: View
+    private lateinit var groupName: TextView
+    private lateinit var groupMeta: TextView
+    private lateinit var groupTabs: LinearLayout
 
     // Download screen
     private lateinit var dlList: LinearLayout
@@ -399,6 +424,7 @@ class MainActivity : AppCompatActivity() {
         SitePermissions.init(this)
         StartPage.init(this)
         TabStore.init(this)
+        TabGroups.init(this)
         Playlists.init(this)
         Shields.load(this)
         DownloadCenter.applyParallelism()
@@ -450,7 +476,17 @@ class MainActivity : AppCompatActivity() {
                         val wv = currentTab?.webView
                         if (wv != null && wv.canGoBack()) wv.goBack() else goHome()
                     }
-                    Screen.TABS -> goHome()
+                    Screen.TABS -> {
+                        if (selecting) {
+                            exitSelect()
+                        } else if (tabsSearchRow.visibility == View.VISIBLE) {
+                            toggleTabsSearch()
+                        } else {
+                            leaveTabs()
+                        }
+                    }
+                    Screen.GROUPS -> showScreen(Screen.TABS, 1)
+                    Screen.GROUP -> showScreen(Screen.GROUPS, 1)
                     Screen.DOWNLOADS -> {
                         if (showSaved && libView == LibView.PLAYLISTS && openPlaylist != null) {
                             openPlaylist = null
@@ -559,6 +595,30 @@ class MainActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.chipRecent),
             findViewById<TextView>(R.id.chipClosed)
         )
+        tabsScroll = findViewById(R.id.tabsScroll)
+        tabsMenu = findViewById(R.id.tabsMenu)
+        tabsCancel = findViewById(R.id.tabsCancel)
+        tabsSearchRow = findViewById(R.id.tabsSearchRow)
+        tabsBar = findViewById(R.id.tabsBar)
+        tabsSelBar = findViewById(R.id.tabsSelBar)
+        selGroupLabel = findViewById(R.id.selGroupLabel)
+        selPinIcon = findViewById(R.id.selPinIcon)
+        selActions = listOf(
+            findViewById<View>(R.id.selGroup),
+            findViewById<View>(R.id.selMove),
+            findViewById<View>(R.id.selPin),
+            findViewById<View>(R.id.selClose)
+        )
+
+        groupsView = findViewById(R.id.groupsView)
+        groupView = findViewById(R.id.groupView)
+        groupsList = findViewById(R.id.groupsList)
+        groupsSearch = findViewById(R.id.groupsSearch)
+        groupDot = findViewById(R.id.groupDot)
+        groupDotCore = findViewById(R.id.groupDotCore)
+        groupName = findViewById(R.id.groupName)
+        groupMeta = findViewById(R.id.groupMeta)
+        groupTabs = findViewById(R.id.groupTabs)
 
         dlList = findViewById(R.id.dlList)
         dlCount = findViewById(R.id.dlCount)
@@ -642,7 +702,18 @@ class MainActivity : AppCompatActivity() {
                 val q = s?.toString() ?: ""
                 if (q != tabQuery) {
                     tabQuery = q
-                    renderTabs()
+                    renderTabs(true)
+                }
+            }
+        })
+        groupsSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                val q = s?.toString() ?: ""
+                if (q != groupsQuery) {
+                    groupsQuery = q
+                    renderGroups()
                 }
             }
         })
@@ -686,16 +757,48 @@ class MainActivity : AppCompatActivity() {
         detectCard.setOnClickListener { openDownloads() }
 
         // Tabs screen
-        findViewById<View>(R.id.tabsBack).setOnClickListener { goHome() }
-        findViewById<View>(R.id.tabsEdit).setOnClickListener { showCloseTabsDialog() }
+        tabsMenu.setOnClickListener { showTabsMenu(it) }
+        tabsCancel.setOnClickListener { exitSelect() }
+        findViewById<View>(R.id.tabsSearchBtn).setOnClickListener { toggleTabsSearch() }
         for (i in chips.indices) {
             chips[i].setOnClickListener {
                 tabFilter = i
-                renderTabs()
+                if (i == 4 && selecting) {
+                    selecting = false
+                    selectedIds.clear()
+                }
+                renderTabs(true)
             }
         }
         findViewById<View>(R.id.btnNewTab).setOnClickListener { newTab(false) }
         findViewById<View>(R.id.btnNewPrivate).setOnClickListener { newTab(true) }
+        findViewById<View>(R.id.btnGroups).setOnClickListener { showScreen(Screen.GROUPS, 1) }
+        findViewById<View>(R.id.selGroup).setOnClickListener { selectionGroup() }
+        findViewById<View>(R.id.selMove).setOnClickListener { selectionMove() }
+        findViewById<View>(R.id.selPin).setOnClickListener { selectionPin() }
+        findViewById<View>(R.id.selClose).setOnClickListener { selectionClose() }
+
+        // Groups screen
+        findViewById<View>(R.id.groupsAdd).setOnClickListener { openGroupSheet(null, emptyList(), false) }
+        findViewById<View>(R.id.groupsNewTab).setOnClickListener { newTab(false) }
+        findViewById<View>(R.id.groupsNewPrivate).setOnClickListener { newTab(true) }
+        findViewById<View>(R.id.groupsBack).setOnClickListener { showScreen(Screen.TABS, 1) }
+
+        // One group
+        findViewById<View>(R.id.groupBack).setOnClickListener { showScreen(Screen.GROUPS, 1) }
+        findViewById<View>(R.id.groupAdd).setOnClickListener {
+            val n = openGroupName
+            if (n != null) openGroupSheet(n, emptyList(), openGroupPriv)
+        }
+        findViewById<View>(R.id.groupRename).setOnClickListener {
+            val n = openGroupName
+            if (n != null) openGroupSheet(n, emptyList(), openGroupPriv)
+        }
+        findViewById<View>(R.id.groupUngroup).setOnClickListener {
+            val n = openGroupName
+            val g = groupInfos(openGroupPriv).firstOrNull { it.name == n }
+            if (g != null) ungroup(g)
+        }
 
         // Download screen
         findViewById<View>(R.id.dlBack).setOnClickListener { leaveDownloads() }
@@ -770,12 +873,18 @@ class MainActivity : AppCompatActivity() {
     // ---------- Screens ----------
 
     private fun showScreen(s: Screen, nav: Int) {
+        // Remember where Tabs was opened from, so closing it goes back there
+        if (s == Screen.TABS && screen != Screen.TABS && screen != Screen.GROUPS && screen != Screen.GROUP) {
+            tabsReturn = screen
+        }
         screen = s
         navIndex = nav
         updateBars()
         homeView.visibility = if (s == Screen.HOME) View.VISIBLE else View.GONE
         browseView.visibility = if (s == Screen.BROWSE) View.VISIBLE else View.GONE
         tabsView.visibility = if (s == Screen.TABS) View.VISIBLE else View.GONE
+        groupsView.visibility = if (s == Screen.GROUPS) View.VISIBLE else View.GONE
+        groupView.visibility = if (s == Screen.GROUP) View.VISIBLE else View.GONE
         downloadsView.visibility = if (s == Screen.DOWNLOADS) View.VISIBLE else View.GONE
         placeholderView.visibility = if (s == Screen.PLACEHOLDER) View.VISIBLE else View.GONE
         settingsView.visibility = if (s == Screen.SETTINGS) View.VISIBLE else View.GONE
@@ -816,8 +925,19 @@ class MainActivity : AppCompatActivity() {
                     tabQuery = ""
                     tabsSearch.setText("")
                 }
-                renderTabs()
+                tabsSearchRow.visibility = View.GONE
+                selecting = false
+                selectedIds.clear()
+                renderTabs(true)
             }
+            Screen.GROUPS -> {
+                if (groupsQuery.isNotEmpty()) {
+                    groupsQuery = ""
+                    groupsSearch.setText("")
+                }
+                renderGroups()
+            }
+            Screen.GROUP -> renderGroupPage()
             Screen.DOWNLOADS -> {
                 applyDlTab()
                 renderDownloads()
@@ -2305,29 +2425,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showCloseTabsDialog() {
-        val options = arrayOf(
-            "Close all tabs",
-            "Close private tabs",
-            "Close normal tabs",
-            "Clear recently closed list"
-        )
-        AlertDialog.Builder(this)
-            .setTitle("Close tabs (pinned tabs stay)")
-            .setItems(options) { _, which ->
-                when (which) {
-                    0 -> closeMany { !it.pinned }
-                    1 -> closeMany { it.isPrivate }
-                    2 -> closeMany { !it.isPrivate && !it.pinned }
-                    else -> TabStore.clearClosed()
-                }
-                renderTabs()
-                updateUi()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
     private fun matchesQuery(tab: Tab, q: String): Boolean {
         // A locked private tab can't be found by what it shows
         if (tab.isPrivate && Settings.lockPrivate && !privateUnlocked) return false
@@ -2360,15 +2457,100 @@ class MainActivity : AppCompatActivity() {
         return tv
     }
 
-    private fun renderTabs() {
+    // ---------- Tabs screen: the deck ----------
+
+    private var selecting = false
+    private val selectedIds = HashSet<Int>()
+    private var chipBase: Typeface? = null
+    private var tabsReturn = Screen.HOME
+    private var openGroupName: String? = null
+    private var openGroupPriv = false
+    private var groupsQuery = ""
+
+    /** Colours of one card in the deck. */
+    private class DeckLook(
+        val bg: Int,
+        val title: Int,
+        val sub: Int,
+        val avatarBg: Int,
+        val avatarFg: Int,
+        val dark: Boolean
+    )
+
+    private class MenuItemSpec(
+        val icon: Int,
+        val label: String,
+        val sepBefore: Boolean = false,
+        val danger: Boolean = false,
+        val act: () -> Unit
+    )
+
+    private class GroupInfo(val name: String, val priv: Boolean, val members: List<Tab>)
+
+    private fun oval(c: Int): GradientDrawable {
+        val g = GradientDrawable()
+        g.shape = GradientDrawable.OVAL
+        g.setColor(c)
+        return g
+    }
+
+    private fun pill(c: Int, radiusDp: Int): GradientDrawable {
+        val g = GradientDrawable()
+        g.shape = GradientDrawable.RECTANGLE
+        g.cornerRadius = dp(radiusDp).toFloat()
+        g.setColor(c)
+        return g
+    }
+
+    private fun isMasked(tab: Tab): Boolean = tab.isPrivate && Settings.lockPrivate && !privateUnlocked
+
+    private fun tabName(tab: Tab): String = when {
+        isMasked(tab) -> "Private tab"
+        tab.title.isNotBlank() -> tab.title
+        tab.isBlank -> "New tab"
+        else -> hostOf(tab.url)
+    }
+
+    private fun tabSub(tab: Tab): String = when {
+        isMasked(tab) -> "Locked"
+        tab.isBlank && tab.isPrivate -> "Private tab"
+        tab.isBlank -> "Start page"
+        tab.isPrivate -> "Private • " + hostOf(tab.url)
+        else -> hostOf(tab.url)
+    }
+
+    /** Cards cycle through four looks; a private tab is always the dark one. */
+    private fun deckLook(tab: Tab): DeckLook {
+        val cream = 0xFFF4EFE2.toInt()
+        val creamSub = 0xFFB9CCC0.toInt()
+        val ink = 0xFF0B1A14.toInt()
+        val accent = color(R.attr.vioAccent)
+        if (tab.isPrivate) {
+            return DeckLook(R.drawable.bg_deck_ink, cream, creamSub, R.drawable.bg_tile_ink_soft, accent, true)
+        }
+        return when (tab.id % 4) {
+            0 -> DeckLook(R.drawable.bg_deck_emerald, cream, creamSub, R.drawable.bg_tile_emerald, cream, true)
+            1 -> DeckLook(R.drawable.bg_deck_lime, ink, 0xFF2E3D18.toInt(), R.drawable.bg_tile_ink_s, accent, false)
+            2 -> DeckLook(R.drawable.bg_deck_mint, ink, 0xFF27503F.toInt(), R.drawable.bg_tile_ink_s, accent, false)
+            else -> DeckLook(R.drawable.bg_deck_cream, ink, 0xFF4C5A52.toInt(), R.drawable.bg_tile_emerald, cream, false)
+        }
+    }
+
+    private fun renderTabs(toEnd: Boolean = false) {
+        val base = chipBase ?: chips[0].typeface
+        if (chipBase == null) chipBase = base
         for (i in chips.indices) {
             val on = i == tabFilter
-            chips[i].setBackgroundResource(if (on) R.drawable.bg_chip_on else R.drawable.bg_chip)
-            chips[i].setTextColor(color(if (on) R.attr.vioOnAccent else R.attr.vioText))
+            if (on) chips[i].setBackgroundResource(R.drawable.bg_tab_underline) else chips[i].background = null
+            chips[i].setTextColor(color(if (on) R.attr.vioOnBg else R.attr.vioOnBgSub))
+            chips[i].typeface = if (on) Typeface.create(base, Typeface.BOLD) else base
         }
 
+        val keep = tabsScroll.scrollY
         tabsList.removeAllViews()
-        tabsTitle.text = if (tabs.isEmpty()) "Tabs" else "Tabs (${tabs.size})"
+        tabsTitle.text = if (selecting) "${selectedIds.size} selected" else "Tabs"
+        tabsTitle.textSize = if (selecting) 34f else 50f
+        applySelectUi()
 
         if (tabFilter == 4) {
             renderClosedTabs()
@@ -2376,102 +2558,123 @@ class MainActivity : AppCompatActivity() {
         }
 
         val q = tabQuery.trim().lowercase()
-        val sorted = tabs.sortedByDescending { it.lastUsed }
-        var list = when (tabFilter) {
-            1 -> sorted.filter { !it.isPrivate }
-            2 -> sorted.filter { it.isPrivate }
-            3 -> sorted.take(5)
-            else -> sorted
+        var list: List<Tab> = when (tabFilter) {
+            1 -> tabs.filter { !it.isPrivate }
+            2 -> tabs.filter { it.isPrivate }
+            3 -> tabs.sortedByDescending { it.lastUsed }.take(5)
+            else -> tabs.toList()
         }
         if (q.isNotEmpty()) list = list.filter { matchesQuery(it, q) }
+        // Pinned first, then oldest to newest: the newest card is the one in front
+        list = if (tabFilter == 3) {
+            list.sortedBy { it.lastUsed }
+        } else {
+            list.sortedWith(compareByDescending<Tab> { it.pinned }.thenBy { it.id })
+        }
 
         if (list.isEmpty()) {
             tabsList.addView(emptyNote(if (q.isNotEmpty()) "No tabs match \"" + tabQuery.trim() + "\"" else "No tabs here yet"))
             return
         }
-
-        // Searching or "Recent": one flat list. Otherwise: Pinned, groups, then the rest.
-        if (q.isNotEmpty() || tabFilter == 3) {
-            for (tab in list) tabsList.addView(tabRow(tab, true))
-            return
+        for (i in list.indices) {
+            tabsList.addView(deckCard(list[i], i == 0, i == list.lastIndex))
         }
-
-        val pinned = list.filter { it.pinned }.sortedBy { it.id }
-        val rest = list.filter { !it.pinned }
-
-        if (pinned.isNotEmpty()) {
-            tabsList.addView(sectionHeader("PINNED", null))
-            for (tab in pinned) tabsList.addView(tabRow(tab, false))
-        }
-
-        val groups = LinkedHashMap<String, MutableList<Tab>>()
-        for (t in rest) {
-            val g = t.group ?: continue
-            groups.getOrPut((if (t.isPrivate) "p:" else "n:") + g) { ArrayList() }.add(t)
-        }
-        for ((_, members) in groups) {
-            val first = members[0]
-            val name = first.group ?: continue
-            val priv = first.isPrivate
-            val label = name + (if (priv) "  •  Private" else "") + "  •  " + members.size + "   ⋯"
-            tabsList.addView(sectionHeader(label.uppercase()) { showGroupMenu(name, priv) })
-            for (tab in members) tabsList.addView(tabRow(tab, false))
-        }
-
-        val loose = rest.filter { it.group == null }
-        if (loose.isNotEmpty()) {
-            if (pinned.isNotEmpty() || groups.isNotEmpty()) tabsList.addView(sectionHeader("TABS", null))
-            for (tab in loose) tabsList.addView(tabRow(tab, false))
-        }
+        tabsScroll.post { tabsScroll.scrollTo(0, if (toEnd) tabsList.height else keep) }
     }
 
-    private fun tabRow(tab: Tab, flat: Boolean): View {
-        val row = layoutInflater.inflate(R.layout.item_tab, tabsList, false)
-        val masked = tab.isPrivate && Settings.lockPrivate && !privateUnlocked
-        val title = when {
-            masked -> "Private tab"
-            tab.title.isNotBlank() -> tab.title
-            tab.isBlank -> "New tab"
-            else -> hostOf(tab.url)
-        }
-        var sub = when {
-            masked -> "Locked"
-            tab.isBlank && tab.isPrivate -> "Private tab"
-            tab.isBlank -> "Start page"
-            tab.isPrivate -> "Private • " + hostOf(tab.url)
-            else -> hostOf(tab.url)
-        }
-        val g = tab.group
-        if (flat && g != null && !masked) sub = "$g • $sub"
-        row.findViewById<TextView>(R.id.tabTitle).text = title
-        row.findViewById<TextView>(R.id.tabHost).text = sub
-        row.findViewById<View>(R.id.tabPin).visibility = if (tab.pinned) View.VISIBLE else View.GONE
+    private fun deckCard(tab: Tab, first: Boolean, last: Boolean): View {
+        val card = layoutInflater.inflate(R.layout.item_tab_card, tabsList, false)
+        val lp = card.layoutParams as LinearLayout.LayoutParams
+        lp.topMargin = if (first) 0 else -dp(84)
+        card.layoutParams = lp
 
-        val letter = row.findViewById<TextView>(R.id.tabLetter)
-        val lock = row.findViewById<ImageView>(R.id.tabLock)
-        val avatar = row.findViewById<View>(R.id.tabAvatar)
+        val look = deckLook(tab)
+        val masked = isMasked(tab)
+        card.setBackgroundResource(look.bg)
+
+        val title = card.findViewById<TextView>(R.id.cardTitle)
+        val host = card.findViewById<TextView>(R.id.cardHost)
+        title.text = tabName(tab)
+        title.setTextColor(look.title)
+        host.text = tabSub(tab) + (if (tab === currentTab && !masked) "  •  open now" else "")
+        host.setTextColor(look.sub)
+
+        val avatar = card.findViewById<View>(R.id.cardAvatar)
+        val letter = card.findViewById<TextView>(R.id.cardLetter)
+        val lock = card.findViewById<ImageView>(R.id.cardLock)
+        avatar.setBackgroundResource(look.avatarBg)
         if (tab.isPrivate) {
-            avatar.setBackgroundResource(R.drawable.bg_avatar_dark)
             letter.visibility = View.GONE
             lock.visibility = View.VISIBLE
+            lock.setColorFilter(look.avatarFg)
         } else {
-            letter.text = (if (tab.isBlank) "+" else hostOf(tab.url).take(1).uppercase())
+            letter.text = if (tab.isBlank) "+" else hostOf(tab.url).take(1).uppercase()
+            letter.setTextColor(look.avatarFg)
         }
 
-        row.setBackgroundResource(
-            if (tab === currentTab) R.drawable.bg_card_current else R.drawable.bg_card
-        )
-        row.setOnClickListener { openTab(tab) }
-        row.setOnLongClickListener {
-            showTabMenu(tab)
+        // The group this tab is in, in the group's colour
+        val badge = card.findViewById<TextView>(R.id.cardBadge)
+        val g = tab.group
+        if (g != null && !masked) {
+            val gc = TabGroups.color(g, tab.isPrivate)
+            badge.text = g.uppercase()
+            if (look.dark) {
+                badge.background = pill(gc, 11)
+                badge.setTextColor(0xFF0B1A14.toInt())
+            } else {
+                badge.background = pill(0xFF0B1A14.toInt(), 11)
+                badge.setTextColor(gc)
+            }
+            badge.visibility = View.VISIBLE
+        } else {
+            badge.visibility = View.GONE
+        }
+
+        val pin = card.findViewById<ImageView>(R.id.cardPin)
+        pin.setColorFilter(look.sub)
+        pin.visibility = if (tab.pinned) View.VISIBLE else View.GONE
+
+        val unlock = card.findViewById<View>(R.id.cardUnlock)
+        unlock.visibility = if (masked && !selecting) View.VISIBLE else View.GONE
+        unlock.setOnClickListener { requirePrivate { renderTabs() } }
+
+        // Only the card in front shows its whole face
+        val body = card.findViewById<TextView>(R.id.cardBody)
+        if (last) {
+            body.text = tabName(tab)
+            body.setTextColor(look.title)
+            body.visibility = View.VISIBLE
+        } else {
+            body.visibility = View.GONE
+        }
+
+        val closeIcon = card.findViewById<ImageView>(R.id.cardCloseIcon)
+        val check = card.findViewById<ImageView>(R.id.cardCheck)
+        val on = selectedIds.contains(tab.id)
+        closeIcon.setColorFilter(look.sub)
+        closeIcon.visibility = if (selecting) View.GONE else View.VISIBLE
+        check.visibility = if (selecting) View.VISIBLE else View.GONE
+        Sheet.styleCheck(check, on, look.dark)
+        card.foreground = if (on) ContextCompat.getDrawable(this, R.drawable.fg_deck_selected) else null
+
+        card.setOnClickListener {
+            if (selecting) toggleSelect(tab) else openTab(tab)
+        }
+        card.setOnLongClickListener {
+            card.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            if (selecting) toggleSelect(tab) else enterSelect(tab)
             true
         }
-        row.findViewById<View>(R.id.tabClose).setOnClickListener {
-            closeTab(tab)
-            renderTabs()
-            updateUi()
+        card.findViewById<View>(R.id.cardClose).setOnClickListener {
+            if (selecting) {
+                toggleSelect(tab)
+            } else {
+                closeTab(tab)
+                renderTabs()
+                updateUi()
+            }
         }
-        return row
+        return card
     }
 
     private fun renderClosedTabs() {
@@ -2504,98 +2707,867 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- Tab menu, groups ----------
+    // ---------- Select mode ----------
 
-    private fun showTabMenu(tab: Tab) {
-        val labels = ArrayList<String>()
-        val acts = ArrayList<() -> Unit>()
-        if (!tab.isPrivate) {
-            labels.add(if (tab.pinned) "Unpin tab" else "Pin tab")
-            acts.add {
-                togglePin(tab)
-                renderTabs()
-            }
-        }
-        labels.add(if (tab.group == null) "Add to group…" else "Move to group…")
-        acts.add { pickGroup(tab) }
-        if (tab.group != null) {
-            labels.add("Remove from group")
-            acts.add {
-                setGroup(tab, null)
-            }
-        }
-        labels.add("Close other tabs")
-        acts.add {
-            closeMany { it !== tab && !it.pinned }
-            renderTabs()
-            updateUi()
-        }
-        labels.add("Close tab")
-        acts.add {
-            closeTab(tab)
-            renderTabs()
-            updateUi()
-        }
-        AlertDialog.Builder(this)
-            .setItems(labels.toTypedArray()) { _, i -> acts[i]() }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
+    private fun pickedTabs(): List<Tab> = tabs.filter { selectedIds.contains(it.id) }
 
-    private fun setGroup(tab: Tab, name: String?) {
-        tab.group = name?.trim()?.take(24)?.ifEmpty { null }
-        if (tab.pinned) persistPinned()
+    private fun enterSelect(first: Tab?) {
+        selecting = true
+        selectedIds.clear()
+        if (first != null) selectedIds.add(first.id)
         renderTabs()
     }
 
-    private fun pickGroup(tab: Tab) {
-        val names = ArrayList<String>()
-        for (t in tabs) {
-            val g = t.group
-            if (g != null && t.isPrivate == tab.isPrivate && !names.contains(g)) names.add(g)
+    private fun exitSelect() {
+        selecting = false
+        selectedIds.clear()
+        renderTabs()
+    }
+
+    private fun toggleSelect(tab: Tab) {
+        if (!selectedIds.remove(tab.id)) selectedIds.add(tab.id)
+        renderTabs()
+    }
+
+    /** Swaps the ⋮ button and the bottom bar for the select-mode ones. */
+    private fun applySelectUi() {
+        tabsMenu.visibility = if (selecting) View.GONE else View.VISIBLE
+        tabsCancel.visibility = if (selecting) View.VISIBLE else View.GONE
+        tabsBar.visibility = if (selecting) View.GONE else View.VISIBLE
+        tabsSelBar.visibility = if (selecting) View.VISIBLE else View.GONE
+        val picked = pickedTabs()
+        selGroupLabel.text = if (picked.isNotEmpty()) "Group (${picked.size})" else "Group"
+        val allPinned = picked.isNotEmpty() && picked.all { it.pinned }
+        selPinIcon.setColorFilter(color(if (allPinned) R.attr.vioAccent else R.attr.vioOnIsland))
+        for (v in selActions) v.alpha = if (picked.isNotEmpty()) 1f else 0.45f
+    }
+
+    private fun selectionGroup() {
+        val sel = pickedTabs()
+        if (sel.isEmpty()) {
+            toast("Pick some tabs first")
+            return
         }
-        val labels = ArrayList<String>(names)
-        labels.add("+  New group…")
+        val priv = sel[0].isPrivate
+        if (sel.any { it.isPrivate != priv }) {
+            toast("Group normal tabs or private tabs, not both")
+            return
+        }
+        openGroupSheet(null, sel, priv)
+    }
+
+    private fun selectionMove() {
+        val sel = pickedTabs()
+        if (sel.isEmpty()) {
+            toast("Pick some tabs first")
+            return
+        }
+        val priv = sel[0].isPrivate
+        if (sel.any { it.isPrivate != priv }) {
+            toast("Move normal tabs or private tabs, not both")
+            return
+        }
+        openMoveSheet(sel)
+    }
+
+    private fun selectionPin() {
+        val sel = pickedTabs()
+        if (sel.isEmpty()) {
+            toast("Pick some tabs first")
+            return
+        }
+        val normal = sel.filter { !it.isPrivate }
+        if (normal.isEmpty()) {
+            toast("Private tabs can't be pinned")
+            return
+        }
+        val pin = !normal.all { it.pinned }
+        for (t in normal) t.pinned = pin
+        persistPinned()
+        toast(if (pin) "Pinned" else "Unpinned")
+        renderTabs()
+    }
+
+    private fun selectionClose() {
+        val sel = pickedTabs()
+        if (sel.isEmpty()) {
+            toast("Pick some tabs first")
+            return
+        }
+        for (t in sel) closeTab(t)
+        toast(if (sel.size == 1) "Tab closed" else "${sel.size} tabs closed")
+        exitSelect()
+        updateUi()
+    }
+
+    private fun toggleTabsSearch() {
+        val show = tabsSearchRow.visibility != View.VISIBLE
+        tabsSearchRow.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) {
+            tabsSearch.requestFocus()
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showSoftInput(tabsSearch, InputMethodManager.SHOW_IMPLICIT)
+        } else {
+            hideKeyboard()
+            if (tabQuery.isNotEmpty()) {
+                tabQuery = ""
+                tabsSearch.setText("")
+                renderTabs(true)
+            }
+        }
+    }
+
+    private fun leaveTabs() {
+        if (tabsReturn == Screen.BROWSE && currentTab?.isBlank == false) {
+            showScreen(Screen.BROWSE, 1)
+        } else {
+            goHome()
+        }
+    }
+
+    // ---------- The ⋮ menu ----------
+
+    private fun showPopup(anchor: View, items: List<MenuItemSpec>) {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(6), dp(6), dp(6), dp(6))
+        val pop = PopupWindow(box, dp(236), ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        pop.setBackgroundDrawable(ContextCompat.getDrawable(this, R.drawable.bg_card_xl))
+        pop.elevation = dp(18).toFloat()
+
+        val rip = TypedValue()
+        theme.resolveAttribute(android.R.attr.selectableItemBackground, rip, true)
+
+        for (spec in items) {
+            if (spec.sepBefore) {
+                val sep = View(this)
+                sep.setBackgroundColor(color(R.attr.vioBorder))
+                val sp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+                sp.setMargins(dp(10), dp(4), dp(10), dp(4))
+                box.addView(sep, sp)
+            }
+            val tint = if (spec.danger) color(R.color.vio_red) else color(R.attr.vioText)
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.setPadding(dp(12), 0, dp(14), 0)
+            row.isClickable = true
+            row.isFocusable = true
+            if (rip.resourceId != 0) row.setBackgroundResource(rip.resourceId)
+
+            val ic = ImageView(this)
+            ic.setImageResource(spec.icon)
+            ic.setColorFilter(tint)
+            row.addView(ic, LinearLayout.LayoutParams(dp(21), dp(21)))
+
+            val tv = TextView(this)
+            tv.text = spec.label
+            tv.setTextColor(tint)
+            tv.textSize = 15f
+            val tp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            tp.marginStart = dp(14)
+            row.addView(tv, tp)
+
+            row.setOnClickListener {
+                pop.dismiss()
+                spec.act()
+            }
+            box.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+        }
+        pop.showAsDropDown(anchor, 0, dp(4), Gravity.END)
+    }
+
+    private fun showTabsMenu(anchor: View) {
+        showPopup(
+            anchor,
+            listOf(
+                MenuItemSpec(R.drawable.ic_new_tab, "New tab") { newTab(false) },
+                MenuItemSpec(R.drawable.ic_eye_off, "New private tab") { newTab(true) },
+                MenuItemSpec(R.drawable.ic_groups, "New tab group") { openGroupSheet(null, emptyList(), false) },
+                MenuItemSpec(R.drawable.ic_close, "Close all tabs", sepBefore = true) { showCloseTabsDialog() },
+                MenuItemSpec(R.drawable.ic_select, "Select tabs") {
+                    if (tabs.isEmpty()) toast("No tabs to select") else enterSelect(null)
+                },
+                MenuItemSpec(R.drawable.ic_trash, "Delete browsing data", sepBefore = true) { showDeleteDataDialog() },
+                MenuItemSpec(R.drawable.ic_gear, "Settings") { showScreen(Screen.SETTINGS, 3) }
+            )
+        )
+    }
+
+    private fun showCloseTabsDialog() {
+        val options = arrayOf(
+            "Close all tabs",
+            "Close private tabs",
+            "Close normal tabs",
+            "Clear recently closed list"
+        )
         AlertDialog.Builder(this)
-            .setTitle("Tab group")
-            .setItems(labels.toTypedArray()) { _, i ->
-                if (i < names.size) {
-                    setGroup(tab, names[i])
-                } else {
-                    promptText("New group", "Group name", "", false) { setGroup(tab, it) }
+            .setTitle("Close tabs (pinned tabs stay)")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> closeMany { !it.pinned }
+                    1 -> closeMany { it.isPrivate }
+                    2 -> closeMany { !it.isPrivate && !it.pinned }
+                    else -> TabStore.clearClosed()
                 }
+                refreshTabsUi()
             }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
-    private fun showGroupMenu(name: String, priv: Boolean) {
-        val labels = arrayOf("Rename group", "Ungroup tabs", "Close tabs in this group")
+    private fun showDeleteDataDialog() {
+        val labels = arrayOf(
+            "Pages on the start page",
+            "Cookies and site data",
+            "Cached files",
+            "Recently closed tabs"
+        )
+        val on = booleanArrayOf(true, true, true, true)
         AlertDialog.Builder(this)
-            .setTitle(name)
-            .setItems(labels) { _, i ->
-                val members = tabs.filter { it.group == name && it.isPrivate == priv }
-                when (i) {
-                    0 -> promptText("Rename group", "Group name", name, false) { n ->
-                        for (t in members) t.group = n.take(24)
-                        if (members.any { it.pinned }) persistPinned()
-                        renderTabs()
-                    }
-                    1 -> {
-                        for (t in members) t.group = null
-                        if (members.any { it.pinned }) persistPinned()
-                        renderTabs()
-                    }
-                    else -> {
-                        closeMany { it.group == name && it.isPrivate == priv && !it.pinned }
-                        renderTabs()
-                        updateUi()
+            .setTitle("Delete browsing data")
+            .setMultiChoiceItems(labels, on) { _, i, checked -> on[i] = checked }
+            .setPositiveButton("Delete") { _, _ ->
+                if (on[0]) {
+                    saveRecent(emptyList())
+                    renderRecent()
+                }
+                if (on[1]) {
+                    CookieManager.getInstance().removeAllCookies(null)
+                    CookieManager.getInstance().flush()
+                    WebStorage.getInstance().deleteAllData()
+                }
+                if (on[2]) {
+                    for (t in tabs) {
+                        try {
+                            t.webView.clearCache(true)
+                        } catch (_: Exception) {
+                        }
                     }
                 }
+                if (on[3]) TabStore.clearClosed()
+                refreshTabsUi()
+                toast("Browsing data deleted")
             }
             .setNegativeButton("Cancel", null)
             .show()
     }
+
+    // ---------- Groups: the model ----------
+
+    private fun groupInfos(priv: Boolean?): List<GroupInfo> {
+        val map = LinkedHashMap<String, MutableList<Tab>>()
+        for (t in tabs.sortedBy { it.id }) {
+            val g = t.group ?: continue
+            if (priv != null && t.isPrivate != priv) continue
+            map.getOrPut(TabGroups.key(g, t.isPrivate)) { ArrayList() }.add(t)
+        }
+        val out = ArrayList<GroupInfo>()
+        for ((_, members) in map) {
+            out.add(GroupInfo(members[0].group ?: "", members[0].isPrivate, members))
+        }
+        return out
+    }
+
+    private fun groupUpdated(g: GroupInfo): Long {
+        var t = TabGroups.updated(g.name, g.priv)
+        for (m in g.members) if (m.lastUsed > t) t = m.lastUsed
+        return t
+    }
+
+    private fun autoGroupName(priv: Boolean): String {
+        val taken = groupInfos(priv).map { it.name.lowercase() }
+        var n = 1
+        while (taken.contains("group $n")) n++
+        return "Group $n"
+    }
+
+    /** Puts [members] in the group [name] (null = no group) and keeps the saved pinned tabs in step. */
+    private fun assignGroup(members: List<Tab>, name: String?, priv: Boolean) {
+        val before = HashSet<String>()
+        for (t in members) {
+            val old = t.group
+            if (old != null) before.add(old)
+            t.group = name
+        }
+        if (name != null) TabGroups.touch(name, priv)
+        for (old in before) {
+            if (old == name) continue
+            if (tabs.any { it.group == old && it.isPrivate == priv }) {
+                TabGroups.touch(old, priv)
+            } else {
+                TabGroups.forget(old, priv)
+            }
+        }
+        if (members.any { it.pinned }) persistPinned()
+    }
+
+    private fun renameGroup(old: String, new: String, priv: Boolean) {
+        val members = tabs.filter { it.group == old && it.isPrivate == priv }
+        for (t in members) t.group = new
+        TabGroups.rename(old, new, priv)
+        if (members.any { it.pinned }) persistPinned()
+    }
+
+    private fun ungroup(g: GroupInfo) {
+        assignGroup(g.members, null, g.priv)
+        toast("Tabs kept, group removed")
+        if (screen == Screen.GROUP) showScreen(Screen.GROUPS, 1) else refreshTabsUi()
+    }
+
+    private fun deleteGroup(g: GroupInfo) {
+        val doIt = {
+            for (t in g.members) if (t.pinned) t.group = null
+            if (g.members.any { it.pinned }) persistPinned()
+            for (t in g.members) if (!t.pinned) closeTab(t)
+            TabGroups.forget(g.name, g.priv)
+            toast("Group deleted")
+            if (screen == Screen.GROUP) showScreen(Screen.GROUPS, 1) else refreshTabsUi()
+        }
+        if (!Settings.askDeleteGroup) {
+            doIt()
+            return
+        }
+        val open = g.members.count { !it.pinned }
+        val kept = g.members.size - open
+        var body = "Its " + (if (open == 1) "1 tab" else "$open tabs") + " will be closed and the group permanently deleted from your device."
+        if (kept > 0) body += " Pinned tabs stay open."
+        Sheet.confirmInk(this, "Delete group?", body, "Delete group", true) { dontAsk ->
+            if (dontAsk) Settings.askDeleteGroup = false
+            doIt()
+        }
+    }
+
+    /** Closes a tab on the group page. The last tab of a group takes the group with it, so that asks first. */
+    private fun closeGroupTab(tab: Tab) {
+        val name = tab.group
+        val last = name != null && tabs.count { it.group == name && it.isPrivate == tab.isPrivate } <= 1
+        val doIt = {
+            closeTab(tab)
+            if (name != null && last) TabGroups.forget(name, tab.isPrivate)
+            refreshTabsUi()
+        }
+        if (last && Settings.askDeleteGroup) {
+            Sheet.confirmInk(
+                this, "Close tab and delete group?",
+                "This will permanently delete the group from your device.", "Delete group", true
+            ) { dontAsk ->
+                if (dontAsk) Settings.askDeleteGroup = false
+                doIt()
+            }
+        } else {
+            doIt()
+        }
+    }
+
+    /** Redraws whichever of the Tabs / Groups / Group screens is showing. */
+    private fun refreshTabsUi() {
+        when (screen) {
+            Screen.TABS -> renderTabs()
+            Screen.GROUPS -> renderGroups()
+            Screen.GROUP -> renderGroupPage()
+            else -> {}
+        }
+        updateUi()
+    }
+
+    // ---------- Groups: the pages ----------
+
+    private fun renderGroups() {
+        groupsList.removeAllViews()
+        val showPriv = !Settings.lockPrivate || privateUnlocked
+        val all = groupInfos(null)
+        val live = HashSet<String>()
+        for (g in all) live.add(TabGroups.key(g.name, g.priv))
+        TabGroups.keepOnly(live)
+
+        val q = groupsQuery.trim().lowercase()
+        var list = all.filter { showPriv || !it.priv }
+        if (q.isNotEmpty()) {
+            list = list.filter { g -> g.name.lowercase().contains(q) || g.members.any { matchesQuery(it, q) } }
+        }
+        list = list.sortedByDescending { groupUpdated(it) }
+
+        if (list.isEmpty()) {
+            groupsList.addView(
+                emptyNote(
+                    if (q.isNotEmpty()) "No groups match \"" + groupsQuery.trim() + "\""
+                    else "No groups yet. Tap + or press and hold a tab to make one."
+                )
+            )
+            return
+        }
+        for (g in list) groupsList.addView(groupCard(g))
+    }
+
+    private fun groupCard(g: GroupInfo): View {
+        val card = layoutInflater.inflate(R.layout.item_group_card, groupsList, false)
+        val gc = TabGroups.color(g.name, g.priv)
+        card.findViewById<View>(R.id.gcDot).background = oval(gc)
+        card.findViewById<TextView>(R.id.gcName).text = g.name
+
+        val n = g.members.size
+        val ago = timeAgo(groupUpdated(g))
+        var meta = (if (n == 1) "1 tab" else "$n tabs") + "  •  Updated " + (if (ago == "now") "just now" else "$ago ago")
+        if (g.priv) meta += "  •  Private"
+        card.findViewById<TextView>(R.id.gcMeta).text = meta
+
+        val cells = intArrayOf(R.id.gcCell0, R.id.gcCell1, R.id.gcCell2, R.id.gcCell3)
+        for (i in cells.indices) {
+            val cell = card.findViewById<TextView>(cells[i])
+            if (i < n && !(i == 3 && n > 4)) {
+                val t = g.members[i]
+                val look = deckLook(t)
+                val d = ContextCompat.getDrawable(this, look.avatarBg)?.mutate()
+                if (d is GradientDrawable) d.cornerRadius = dp(9).toFloat()
+                cell.background = d
+                cell.setTextColor(look.avatarFg)
+                cell.text = if (t.isBlank) "+" else hostOf(t.url).take(1).uppercase()
+            } else if (i == 3 && n > 4) {
+                cell.setBackgroundResource(R.drawable.bg_mini_cell)
+                cell.setTextColor(color(R.attr.vioSubtext))
+                cell.text = "+" + (n - 3)
+            } else {
+                cell.setBackgroundResource(R.drawable.bg_mini_cell)
+                cell.text = ""
+            }
+        }
+
+        card.setOnClickListener { openGroup(g.name, g.priv) }
+        card.findViewById<View>(R.id.gcMore).setOnClickListener { more ->
+            showPopup(
+                more,
+                listOf(
+                    MenuItemSpec(R.drawable.ic_edit, "Edit group") { openGroupSheet(g.name, emptyList(), g.priv) },
+                    MenuItemSpec(R.drawable.ic_ungroup, "Ungroup") { ungroup(g) },
+                    MenuItemSpec(R.drawable.ic_trash, "Delete group", sepBefore = true, danger = true) { deleteGroup(g) }
+                )
+            )
+        }
+        return card
+    }
+
+    private fun openGroup(name: String, priv: Boolean) {
+        openGroupName = name
+        openGroupPriv = priv
+        showScreen(Screen.GROUP, 1)
+    }
+
+    private fun renderGroupPage() {
+        val name = openGroupName
+        val members = if (name == null) emptyList<Tab>() else
+            tabs.filter { it.group == name && it.isPrivate == openGroupPriv }.sortedBy { it.id }
+        if (name == null || members.isEmpty()) {
+            showScreen(Screen.GROUPS, 1)
+            return
+        }
+        val gc = TabGroups.color(name, openGroupPriv)
+        val ring = (gc and 0x00FFFFFF) or 0x38000000
+        groupDot.background = oval(ring)
+        groupDotCore.background = oval(gc)
+        groupName.text = name
+        var meta = (if (members.size == 1) "1 tab" else "${members.size} tabs") + "  •  " + TabGroups.colorName(name, openGroupPriv)
+        if (openGroupPriv) meta += "  •  Private"
+        groupMeta.text = meta
+
+        groupTabs.removeAllViews()
+        for (t in members) {
+            val row = layoutInflater.inflate(R.layout.item_group_tab, groupTabs, false)
+            val look = deckLook(t)
+            row.findViewById<View>(R.id.gtBar).background = pill(gc, 3)
+            row.findViewById<View>(R.id.gtAvatar).setBackgroundResource(look.avatarBg)
+            val letter = row.findViewById<TextView>(R.id.gtLetter)
+            val lock = row.findViewById<ImageView>(R.id.gtLock)
+            if (t.isPrivate) {
+                letter.visibility = View.GONE
+                lock.visibility = View.VISIBLE
+                lock.setColorFilter(look.avatarFg)
+            } else {
+                letter.text = if (t.isBlank) "+" else hostOf(t.url).take(1).uppercase()
+                letter.setTextColor(look.avatarFg)
+            }
+            row.findViewById<TextView>(R.id.gtTitle).text = tabName(t)
+            row.findViewById<TextView>(R.id.gtHost).text = tabSub(t)
+            row.setOnClickListener { openTab(t) }
+            row.findViewById<View>(R.id.gtMove).setOnClickListener { openMoveSheet(listOf(t)) }
+            row.findViewById<View>(R.id.gtClose).setOnClickListener { closeGroupTab(t) }
+            groupTabs.addView(row)
+        }
+    }
+
+    // ---------- Groups: the sheets ----------
+
+    private fun miniAvatar(tab: Tab): View {
+        val look = deckLook(tab)
+        val f = FrameLayout(this)
+        f.setBackgroundResource(look.avatarBg)
+        if (tab.isPrivate) {
+            val lock = ImageView(this)
+            lock.setImageResource(R.drawable.ic_lock)
+            lock.setColorFilter(look.avatarFg)
+            val lp = FrameLayout.LayoutParams(dp(18), dp(18))
+            lp.gravity = Gravity.CENTER
+            f.addView(lock, lp)
+        } else {
+            val tv = TextView(this)
+            tv.text = if (tab.isBlank) "+" else hostOf(tab.url).take(1).uppercase()
+            tv.setTextColor(look.avatarFg)
+            tv.textSize = 18f
+            tv.gravity = Gravity.CENTER
+            tv.includeFontPadding = false
+            tv.typeface = ResourcesCompat.getFont(this, R.font.instrument_serif)
+            f.addView(tv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        return f
+    }
+
+    /**
+     * New group ([existing] = null) or edit one. [preselect] are the tabs ticked at the start of a
+     * new group. A group is either all normal tabs or all private ones, so only those are listed.
+     */
+    private fun openGroupSheet(existing: String?, preselect: List<Tab>, priv: Boolean) {
+        val candidates = tabs.filter { it.isPrivate == priv }.sortedBy { it.id }
+        if (candidates.isEmpty()) {
+            toast("Open a tab first")
+            return
+        }
+        val chosen = HashSet<Int>()
+        if (existing != null) {
+            for (t in candidates) if (t.group == existing) chosen.add(t.id)
+        } else {
+            for (t in preselect) chosen.add(t.id)
+        }
+        val usedColors = groupInfos(priv).map { TabGroups.colorIndex(it.name, priv) }
+        var colorIdx = if (existing != null) TabGroups.colorIndex(existing, priv) else TabGroups.nextFreeColor(usedColors)
+        var dlg: Dialog? = null
+
+        val panel = Sheet.panel(this, if (existing != null) "Edit group" else "New group")
+        val wrapLp = ViewGroup.LayoutParams.WRAP_CONTENT
+        val matchLp = ViewGroup.LayoutParams.MATCH_PARENT
+
+        // Name
+        val nameLabel = Sheet.label(this, "NAME")
+        val nlp = LinearLayout.LayoutParams(matchLp, wrapLp)
+        nlp.topMargin = dp(18)
+        panel.addView(nameLabel, nlp)
+        val nameEdit = EditText(this)
+        nameEdit.setBackgroundResource(R.drawable.bg_field)
+        nameEdit.hint = "Group name"
+        nameEdit.setHintTextColor(color(R.attr.vioSubtext))
+        nameEdit.setTextColor(color(R.attr.vioText))
+        nameEdit.textSize = 16f
+        nameEdit.maxLines = 1
+        nameEdit.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        nameEdit.filters = arrayOf<android.text.InputFilter>(android.text.InputFilter.LengthFilter(24))
+        nameEdit.setPadding(dp(16), 0, dp(16), 0)
+        if (existing != null) nameEdit.setText(existing)
+        val elp = LinearLayout.LayoutParams(matchLp, dp(52))
+        elp.topMargin = dp(8)
+        panel.addView(nameEdit, elp)
+        val nameErr = TextView(this)
+        nameErr.setTextColor(color(R.color.vio_red))
+        nameErr.textSize = 12f
+        nameErr.visibility = View.GONE
+        val errLp = LinearLayout.LayoutParams(matchLp, wrapLp)
+        errLp.topMargin = dp(6)
+        panel.addView(nameErr, errLp)
+
+        // Colour
+        val colourLabel = Sheet.label(this, "COLOUR")
+        val clp = LinearLayout.LayoutParams(matchLp, wrapLp)
+        clp.topMargin = dp(16)
+        panel.addView(colourLabel, clp)
+        val swatchRow = LinearLayout(this)
+        swatchRow.orientation = LinearLayout.HORIZONTAL
+        val cells = ArrayList<FrameLayout>()
+        fun paintSwatches() {
+            for (i in cells.indices) {
+                val ring = GradientDrawable()
+                ring.shape = GradientDrawable.OVAL
+                ring.setColor(Color.TRANSPARENT)
+                ring.setStroke(dp(2), if (i == colorIdx) color(R.attr.vioText) else Color.TRANSPARENT)
+                cells[i].background = ring
+            }
+        }
+        for (i in TabGroups.SWATCHES.indices) {
+            val cell = FrameLayout(this)
+            val core = View(this)
+            val dot = oval(TabGroups.SWATCHES[i].color)
+            dot.setStroke(dp(1), 0x240B1A14)
+            core.background = dot
+            val cp = FrameLayout.LayoutParams(dp(30), dp(30))
+            cp.gravity = Gravity.CENTER
+            cell.addView(core, cp)
+            cell.setOnClickListener {
+                colorIdx = i
+                paintSwatches()
+            }
+            val lp = LinearLayout.LayoutParams(dp(40), dp(40))
+            if (i > 0) lp.marginStart = dp(6)
+            swatchRow.addView(cell, lp)
+            cells.add(cell)
+        }
+        paintSwatches()
+        val swatchScroll = HorizontalScrollView(this)
+        swatchScroll.isHorizontalScrollBarEnabled = false
+        swatchScroll.addView(swatchRow)
+        val slp = LinearLayout.LayoutParams(matchLp, wrapLp)
+        slp.topMargin = dp(6)
+        panel.addView(swatchScroll, slp)
+
+        // Tabs
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        head.addView(Sheet.label(this, "TABS"), LinearLayout.LayoutParams(0, wrapLp, 1f))
+        val count = TextView(this)
+        count.textSize = 12f
+        count.setTextColor(color(R.attr.vioSubtext))
+        head.addView(count)
+        val hlp = LinearLayout.LayoutParams(matchLp, wrapLp)
+        hlp.topMargin = dp(16)
+        panel.addView(head, hlp)
+
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        fun refreshCount() {
+            count.text = "${chosen.size} selected"
+        }
+        for (t in candidates) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.isClickable = true
+            row.isFocusable = true
+            val check = ImageView(this)
+            check.setPadding(dp(5), dp(5), dp(5), dp(5))
+            Sheet.styleCheck(check, chosen.contains(t.id), false)
+            row.addView(check, LinearLayout.LayoutParams(dp(26), dp(26)))
+
+            val av = miniAvatar(t)
+            val alp = LinearLayout.LayoutParams(dp(36), dp(36))
+            alp.marginStart = dp(12)
+            row.addView(av, alp)
+
+            val col = LinearLayout(this)
+            col.orientation = LinearLayout.VERTICAL
+            val title = TextView(this)
+            title.text = tabName(t)
+            title.setTextColor(color(R.attr.vioText))
+            title.textSize = 14f
+            title.maxLines = 1
+            title.ellipsize = android.text.TextUtils.TruncateAt.END
+            title.typeface = Typeface.create(title.typeface, Typeface.BOLD)
+            col.addView(title)
+            val sub = TextView(this)
+            val inGroup = t.group
+            sub.text = if (inGroup != null && inGroup != existing && !isMasked(t)) "In $inGroup" else tabSub(t)
+            sub.setTextColor(color(R.attr.vioSubtext))
+            sub.textSize = 12f
+            sub.maxLines = 1
+            sub.ellipsize = android.text.TextUtils.TruncateAt.END
+            col.addView(sub)
+            val clp2 = LinearLayout.LayoutParams(0, wrapLp, 1f)
+            clp2.marginStart = dp(12)
+            row.addView(col, clp2)
+
+            row.setOnClickListener {
+                if (!chosen.remove(t.id)) chosen.add(t.id)
+                Sheet.styleCheck(check, chosen.contains(t.id), false)
+                refreshCount()
+            }
+            box.addView(row, LinearLayout.LayoutParams(matchLp, dp(56)))
+        }
+        refreshCount()
+        val scroll = ScrollView(this)
+        scroll.isVerticalScrollBarEnabled = false
+        scroll.addView(box)
+        val sclp = LinearLayout.LayoutParams(matchLp, if (candidates.size > 4) dp(236) else wrapLp)
+        sclp.topMargin = dp(4)
+        panel.addView(scroll, sclp)
+
+        val go = Sheet.primaryButton(this, if (existing != null) "Save" else "Create group")
+        val glp = LinearLayout.LayoutParams(matchLp, dp(54))
+        glp.topMargin = dp(18)
+        panel.addView(go, glp)
+
+        go.setOnClickListener {
+            var name = nameEdit.text.toString().trim()
+            val others = groupInfos(priv).map { it.name }.filter { it != existing }
+            if (name.isEmpty()) {
+                name = autoGroupName(priv)
+            } else if (others.any { it.equals(name, ignoreCase = true) }) {
+                nameErr.text = "You already have a group called \"$name\""
+                nameErr.visibility = View.VISIBLE
+                return@setOnClickListener
+            }
+            if (chosen.isEmpty()) {
+                toast("Pick at least one tab")
+                return@setOnClickListener
+            }
+            if (existing != null) {
+                if (name != existing) renameGroup(existing, name, priv)
+                TabGroups.set(name, priv, colorIdx)
+                val current = tabs.filter { it.group == name && it.isPrivate == priv }
+                assignGroup(current.filter { !chosen.contains(it.id) }, null, priv)
+                assignGroup(candidates.filter { chosen.contains(it.id) && it.group != name }, name, priv)
+                toast("Group saved")
+            } else {
+                TabGroups.set(name, priv, colorIdx)
+                assignGroup(candidates.filter { chosen.contains(it.id) }, name, priv)
+                toast("Group created")
+            }
+            if (existing != null && screen == Screen.GROUP) openGroupName = name
+            dlg?.dismiss()
+            if (selecting) {
+                selecting = false
+                selectedIds.clear()
+            }
+            refreshTabsUi()
+        }
+        dlg = Sheet.open(this, panel)
+    }
+
+    /** Pick a group for [sel] (all normal, or all private), or take them out of their group. */
+    private fun openMoveSheet(sel: List<Tab>) {
+        if (sel.isEmpty()) return
+        val priv = sel[0].isPrivate
+        val groups = groupInfos(priv)
+        val anyGrouped = sel.any { it.group != null }
+        var choice = -2 // -2 nothing yet, -1 no group, 0.. = a group in [groups]
+        var dlg: Dialog? = null
+
+        val panel = Sheet.panel(this, if (sel.size == 1) "Move tab" else "Move ${sel.size} tabs")
+        val matchLp = ViewGroup.LayoutParams.MATCH_PARENT
+        val wrapLp = ViewGroup.LayoutParams.WRAP_CONTENT
+
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        val marks = ArrayList<Pair<Int, ImageView>>()
+        val go = Sheet.primaryButton(this, "Move")
+        go.alpha = 0.4f
+        fun paint() {
+            for (m in marks) Sheet.styleCheck(m.second, m.first == choice, false)
+            go.alpha = if (choice == -2) 0.4f else 1f
+        }
+        fun addRow(c: Int, dot: Int?, text: String, sub: String?) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.isClickable = true
+            row.isFocusable = true
+            if (dot != null) {
+                val d = View(this)
+                d.background = oval(dot)
+                val dlp = LinearLayout.LayoutParams(dp(14), dp(14))
+                dlp.marginStart = dp(4)
+                row.addView(d, dlp)
+            } else {
+                val sp = View(this)
+                row.addView(sp, LinearLayout.LayoutParams(dp(18), dp(14)))
+            }
+            val col = LinearLayout(this)
+            col.orientation = LinearLayout.VERTICAL
+            val tv = TextView(this)
+            tv.text = text
+            tv.setTextColor(color(R.attr.vioText))
+            tv.textSize = 15f
+            tv.maxLines = 1
+            tv.ellipsize = android.text.TextUtils.TruncateAt.END
+            tv.typeface = Typeface.create(tv.typeface, Typeface.BOLD)
+            col.addView(tv)
+            if (sub != null) {
+                val st = TextView(this)
+                st.text = sub
+                st.setTextColor(color(R.attr.vioSubtext))
+                st.textSize = 12f
+                col.addView(st)
+            }
+            val clp = LinearLayout.LayoutParams(0, wrapLp, 1f)
+            clp.marginStart = dp(12)
+            row.addView(col, clp)
+            val mark = ImageView(this)
+            mark.setPadding(dp(5), dp(5), dp(5), dp(5))
+            Sheet.styleCheck(mark, false, false)
+            row.addView(mark, LinearLayout.LayoutParams(dp(26), dp(26)))
+            marks.add(Pair(c, mark))
+            row.setOnClickListener {
+                choice = c
+                paint()
+            }
+            box.addView(row, LinearLayout.LayoutParams(matchLp, dp(58)))
+        }
+
+        if (anyGrouped) addRow(-1, null, "No group", "Take the tab out of its group")
+        for (i in groups.indices) {
+            val g = groups[i]
+            addRow(i, TabGroups.color(g.name, priv), g.name, if (g.members.size == 1) "1 tab" else "${g.members.size} tabs")
+        }
+
+        // "New group…" is an action, not a choice
+        val newRow = LinearLayout(this)
+        newRow.orientation = LinearLayout.HORIZONTAL
+        newRow.gravity = Gravity.CENTER_VERTICAL
+        newRow.isClickable = true
+        newRow.isFocusable = true
+        val plus = ImageView(this)
+        plus.setImageResource(R.drawable.ic_plus_bold)
+        plus.setColorFilter(color(R.attr.vioAccentInk))
+        plus.setPadding(dp(2), dp(2), dp(2), dp(2))
+        newRow.addView(plus, LinearLayout.LayoutParams(dp(22), dp(22)))
+        val newTv = TextView(this)
+        newTv.text = "New group…"
+        newTv.setTextColor(color(R.attr.vioAccentInk))
+        newTv.textSize = 15f
+        newTv.typeface = Typeface.create(newTv.typeface, Typeface.BOLD)
+        val ntp = LinearLayout.LayoutParams(wrapLp, wrapLp)
+        ntp.marginStart = dp(12)
+        newRow.addView(newTv, ntp)
+        newRow.setOnClickListener {
+            dlg?.dismiss()
+            openGroupSheet(null, sel, priv)
+        }
+        box.addView(newRow, LinearLayout.LayoutParams(matchLp, dp(58)))
+
+        val scroll = ScrollView(this)
+        scroll.isVerticalScrollBarEnabled = false
+        scroll.addView(box)
+        val rows = groups.size + (if (anyGrouped) 1 else 0) + 1
+        val slp = LinearLayout.LayoutParams(matchLp, if (rows > 5) dp(290) else wrapLp)
+        slp.topMargin = dp(10)
+        panel.addView(scroll, slp)
+
+        val glp = LinearLayout.LayoutParams(matchLp, dp(54))
+        glp.topMargin = dp(16)
+        panel.addView(go, glp)
+        go.setOnClickListener {
+            if (choice == -2) {
+                toast("Pick a group first")
+                return@setOnClickListener
+            }
+            if (choice == -1) {
+                assignGroup(sel, null, priv)
+                toast("Removed from group")
+            } else {
+                val g = groups[choice]
+                assignGroup(sel, g.name, priv)
+                toast("Moved to " + g.name)
+            }
+            dlg?.dismiss()
+            if (selecting) {
+                selecting = false
+                selectedIds.clear()
+            }
+            refreshTabsUi()
+        }
+        dlg = Sheet.open(this, panel)
+    }
+
+    /** Add to group / move to group from a page's tools menu. */
+    private fun pickGroup(tab: Tab) {
+        openMoveSheet(listOf(tab))
+    }
+
 
     // ---------- Navigation / URL ----------
 
@@ -4676,7 +5648,9 @@ class MainActivity : AppCompatActivity() {
 
     /** The Home / Tabs / More bar: hidden in full screen, and optionally while a page is open. */
     private fun updateBars() {
-        val hide = browseFs || (Settings.hideBottomBar && screen == Screen.BROWSE)
+        // Tabs and its groups pages bring their own bottom bar
+        val hide = browseFs || (Settings.hideBottomBar && screen == Screen.BROWSE) ||
+            screen == Screen.TABS || screen == Screen.GROUPS || screen == Screen.GROUP
         bottomNav.visibility = if (hide) View.GONE else View.VISIBLE
         navDivider.visibility = if (hide) View.GONE else View.VISIBLE
         // On a web page the bar sits a little lower so the page keeps more room

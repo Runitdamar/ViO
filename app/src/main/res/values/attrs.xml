@@ -19,6 +19,9 @@
     <attr name="vioOnAccent" format="color" />
     <attr name="vioAccentInk" format="color" />
     <attr name="vioAccentOnBg" format="color" />
+    <!-- Round / pill buttons that sit directly on the screen background -->
+    <attr name="vioGhostCircle" format="reference" />
+    <attr name="vioGhostPill" format="reference" />
     <!-- The floating bar at the bottom -->
     <attr name="vioIsland" format="color" />
     <attr name="vioOnIsland" format="color" />

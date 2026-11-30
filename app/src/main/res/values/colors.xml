@@ -33,6 +33,7 @@
     <!-- Same in every theme -->
     <color name="ink">#0B1A14</color>
     <color name="vio_red">#EF4444</color>
+    <color name="vio_divider">#140B1A14</color>
     <color name="vio_green">#16A34A</color>
     <color name="ic_launcher_background">#000000</color>
 

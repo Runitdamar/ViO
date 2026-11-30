@@ -98,6 +98,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var downloadsView: View
     private lateinit var placeholderView: View
     private lateinit var settingsView: View
+    private lateinit var settingsScroll: ScrollView
+    private lateinit var settingsChipRow: HorizontalScrollView
+    private lateinit var settingsChips: List<TextView>
+    private lateinit var settingsSecs: List<View>
+    private var settingsChipOn = 0
+    private var settingsJumping = false
+    private lateinit var themeSegs: List<TextView>
+    private lateinit var accentSwatches: List<FrameLayout>
     private lateinit var placeholderTitle: TextView
     private lateinit var placeholderText: TextView
 
@@ -516,6 +524,37 @@ class MainActivity : AppCompatActivity() {
         downloadsView = findViewById(R.id.downloadsView)
         placeholderView = findViewById(R.id.placeholderView)
         settingsView = findViewById(R.id.settingsView)
+        settingsScroll = findViewById(R.id.settingsScroll)
+        settingsChipRow = findViewById(R.id.settingsChips)
+        settingsChips = listOf(
+            findViewById<TextView>(R.id.chipSetAppearance),
+            findViewById<TextView>(R.id.chipSetHome),
+            findViewById<TextView>(R.id.chipSetGestures),
+            findViewById<TextView>(R.id.chipSetPrivacy),
+            findViewById<TextView>(R.id.chipSetDownloads),
+            findViewById<TextView>(R.id.chipSetBrowsing),
+            findViewById<TextView>(R.id.chipSetAbout)
+        )
+        settingsSecs = listOf(
+            findViewById<View>(R.id.secAppearance),
+            findViewById<View>(R.id.secHome),
+            findViewById<View>(R.id.secGestures),
+            findViewById<View>(R.id.secPrivacy),
+            findViewById<View>(R.id.secDownloads),
+            findViewById<View>(R.id.secBrowsing),
+            findViewById<View>(R.id.secAbout)
+        )
+        themeSegs = listOf(
+            findViewById<TextView>(R.id.themeSeg0),
+            findViewById<TextView>(R.id.themeSeg1),
+            findViewById<TextView>(R.id.themeSeg2)
+        )
+        accentSwatches = listOf(
+            findViewById<FrameLayout>(R.id.accSw0),
+            findViewById<FrameLayout>(R.id.accSw1),
+            findViewById<FrameLayout>(R.id.accSw2),
+            findViewById<FrameLayout>(R.id.accSw3)
+        )
         placeholderTitle = findViewById(R.id.placeholderTitle)
         placeholderText = findViewById(R.id.placeholderText)
 
@@ -683,8 +722,20 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.rowEngine).setOnClickListener { showEngineDialog() }
         findViewById<View>(R.id.rowGreetName).setOnClickListener { askGreetName() }
         findViewById<View>(R.id.rowPerms).setOnClickListener { showPermManager() }
-        findViewById<View>(R.id.rowTheme).setOnClickListener { showThemeDialog() }
-        findViewById<View>(R.id.rowAccent).setOnClickListener { showAccentDialog() }
+        // Theme and accent are controls inside their rows (bound in bindAppearanceRows)
+        for (i in settingsChips.indices) {
+            settingsChips[i].setOnClickListener { settingsJump(i) }
+        }
+        settingsScroll.setOnScrollChangeListener { _, _, y, _, _ ->
+            if (!settingsJumping) syncSettingsChip(y)
+        }
+        // Tapping anywhere on a switch row flips its switch
+        for (sw in listOf(
+            swAds, swHttps, swCookies, swFp, swLockApp, swLockPrivate,
+            swSuggest, swSwipe, swPull, swShortcuts, swRecentHome
+        )) {
+            (sw.parent as View).setOnClickListener { sw.toggle() }
+        }
         findViewById<View>(R.id.rowWallpaper).setOnClickListener { showWallpaperDialog() }
         findViewById<View>(R.id.rowHomeLayout).setOnClickListener { showHomeLayoutDialog() }
         findViewById<View>(R.id.rowToolbar).setOnClickListener { showToolbarDialog() }
@@ -736,7 +787,10 @@ class MainActivity : AppCompatActivity() {
             onPrivate = { newTab(true) }
         }
         findViewById<View>(R.id.homeAvatar).setOnClickListener { showScreen(Screen.SETTINGS, 3) }
-        homeShields.setOnClickListener { showScreen(Screen.SETTINGS, 3) }
+        homeShields.setOnClickListener {
+            showScreen(Screen.SETTINGS, 3)
+            settingsJump(3)
+        }
         shieldsSwitch.setOnClickListener { setShields(shieldsSwitch.isChecked) }
 
         // Browse
@@ -943,7 +997,11 @@ class MainActivity : AppCompatActivity() {
                 renderDownloads()
                 if (showSaved) renderLibrary()
             }
-            Screen.SETTINGS -> bindSettings()
+            Screen.SETTINGS -> {
+                bindSettings()
+                settingsScroll.scrollTo(0, 0)
+                setSettingsChip(0)
+            }
             Screen.PLACEHOLDER -> {}
         }
         applyWallpaper()
@@ -4283,10 +4341,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyDlTab() {
-        dlTabFound.setBackgroundResource(if (!showSaved) R.drawable.bg_chip_on else R.drawable.bg_chip)
-        dlTabFound.setTextColor(color(if (!showSaved) R.attr.vioOnAccent else R.attr.vioText))
-        dlTabSaved.setBackgroundResource(if (showSaved) R.drawable.bg_chip_on else R.drawable.bg_chip)
-        dlTabSaved.setTextColor(color(if (showSaved) R.attr.vioOnAccent else R.attr.vioText))
+        styleScreenChip(dlTabFound, !showSaved)
+        styleScreenChip(dlTabSaved, showSaved)
         dlFoundHeader.visibility = if (showSaved) View.GONE else View.VISIBLE
         dlFoundFrame.visibility = if (showSaved) View.GONE else View.VISIBLE
         libPanel.visibility = if (showSaved) View.VISIBLE else View.GONE
@@ -4368,6 +4424,7 @@ class MainActivity : AppCompatActivity() {
         for (v in LibView.values()) {
             val tv = TextView(this)
             tv.textSize = 13f
+            tv.typeface = Typeface.create(tv.typeface, Typeface.BOLD)
             tv.gravity = Gravity.CENTER
             tv.setPadding(dp(14), 0, dp(14), 0)
             tv.isClickable = true
@@ -4398,8 +4455,7 @@ class MainActivity : AppCompatActivity() {
             }
             val tv = libChips[i]
             tv.text = if (n > 0) v.label + " " + n else v.label
-            tv.setBackgroundResource(if (on) R.drawable.bg_chip_on else R.drawable.bg_chip)
-            tv.setTextColor(color(if (on) R.attr.vioOnAccent else R.attr.vioText))
+            styleScreenChip(tv, on)
         }
     }
 
@@ -5210,79 +5266,6 @@ class MainActivity : AppCompatActivity() {
         if (Settings.themeMode == 0 && VioTheme.isDark(this) != appliedDark) rebuildUi()
     }
 
-    private fun showThemeDialog() {
-        AlertDialog.Builder(this)
-            .setTitle("Theme")
-            .setSingleChoiceItems(VioTheme.THEME_NAMES, Settings.themeMode) { d, which ->
-                d.dismiss()
-                if (which != Settings.themeMode) {
-                    Settings.themeMode = which
-                    rebuildUi()
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun showAccentDialog() {
-        val dark = VioTheme.isDark(this)
-        val box = LinearLayout(this)
-        box.orientation = LinearLayout.VERTICAL
-        box.setPadding(dp(12), dp(8), dp(12), dp(4))
-        var dialog: AlertDialog? = null
-        var row: LinearLayout? = null
-        for (i in VioTheme.ACCENT_NAMES.indices) {
-            if (i % 5 == 0) {
-                val r = LinearLayout(this)
-                r.orientation = LinearLayout.HORIZONTAL
-                r.gravity = Gravity.CENTER
-                box.addView(
-                    r,
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                )
-                row = r
-            }
-            val cell = LinearLayout(this)
-            cell.orientation = LinearLayout.VERTICAL
-            cell.gravity = Gravity.CENTER_HORIZONTAL
-            cell.setPadding(dp(2), dp(8), dp(2), dp(8))
-
-            val sw = TextView(this)
-            sw.gravity = Gravity.CENTER
-            sw.textSize = 20f
-            sw.text = if (i == Settings.accent) "✓" else ""
-            sw.setTextColor(if (dark) 0xFF0B0B10.toInt() else Color.WHITE)
-            val g = GradientDrawable()
-            g.shape = GradientDrawable.OVAL
-            g.setColor(if (dark) VioTheme.ACCENT_DARK[i] else VioTheme.ACCENT_LIGHT[i])
-            sw.background = g
-            cell.addView(sw, LinearLayout.LayoutParams(dp(46), dp(46)))
-
-            val name = TextView(this)
-            name.text = VioTheme.ACCENT_NAMES[i]
-            name.textSize = 11f
-            name.gravity = Gravity.CENTER
-            name.setTextColor(color(R.attr.vioSubtext))
-            val nlp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            nlp.topMargin = dp(4)
-            cell.addView(name, nlp)
-
-            cell.setOnClickListener {
-                dialog?.dismiss()
-                if (Settings.accent != i) {
-                    Settings.accent = i
-                    rebuildUi()
-                }
-            }
-            row?.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        }
-        dialog = AlertDialog.Builder(this)
-            .setTitle("Accent colour")
-            .setView(box)
-            .setNegativeButton("Close", null)
-            .show()
-    }
-
     // ---------- Wallpaper ----------
 
     private fun wallpaperOn(): Boolean {
@@ -5928,10 +5911,36 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** Fills the little grey lines under each Appearance row in Settings. */
+    /** Sets up the theme and accent controls and the little grey lines under the other Appearance rows. */
     private fun bindAppearanceRows() {
-        findViewById<TextView>(R.id.rowThemeSub).text = VioTheme.THEME_NAMES[Settings.themeMode]
-        findViewById<TextView>(R.id.rowAccentSub).text = VioTheme.ACCENT_NAMES[Settings.accent]
+        // Theme: System / Light / Dark
+        for (i in themeSegs.indices) {
+            val on = Settings.themeMode == i
+            val seg = themeSegs[i]
+            seg.setBackgroundResource(if (on) R.drawable.bg_btn_lime_pill else 0)
+            seg.setTextColor(if (on) color(R.attr.vioOnAccent) else color(R.attr.vioSubtext))
+            seg.setOnClickListener {
+                if (Settings.themeMode != i) {
+                    Settings.themeMode = i
+                    rebuildUi()
+                }
+            }
+        }
+        // Accent colour: four dots, the chosen one has a ring around it
+        for (i in accentSwatches.indices) {
+            val box = accentSwatches[i]
+            val dot = GradientDrawable()
+            dot.shape = GradientDrawable.OVAL
+            dot.setColor(VioTheme.ACCENT_LIGHT[i])
+            box.getChildAt(1).background = dot
+            box.getChildAt(0).visibility = if (i == Settings.accent) View.VISIBLE else View.INVISIBLE
+            box.setOnClickListener {
+                if (Settings.accent != i) {
+                    Settings.accent = i
+                    rebuildUi()
+                }
+            }
+        }
         findViewById<TextView>(R.id.rowWallpaperSub).text = wallpaperName()
         findViewById<TextView>(R.id.rowHomeLayoutSub).text = homeLayoutName()
         findViewById<TextView>(R.id.rowToolbarSub).text = toolbarSummary()
@@ -5944,6 +5953,62 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------- Settings screen ----------
+
+    /** The drawable a theme attribute points to (for backgrounds that change with the theme). */
+    private fun attrRes(attr: Int): Int {
+        val tv = TypedValue()
+        theme.resolveAttribute(attr, tv, true)
+        return tv.resourceId
+    }
+
+    /** A filter chip that sits straight on the screen: accent pill when chosen, see-through pill when not. */
+    private fun styleScreenChip(tv: TextView, on: Boolean) {
+        tv.setBackgroundResource(if (on) R.drawable.bg_btn_lime_pill else attrRes(R.attr.vioGhostPill))
+        tv.setTextColor(color(if (on) R.attr.vioOnAccent else R.attr.vioOnBg))
+    }
+
+    /** Lights up one of the chips above the Settings list and brings it into view. */
+    private fun setSettingsChip(i: Int) {
+        if (i !in settingsChips.indices) return
+        settingsChipOn = i
+        for (k in settingsChips.indices) styleScreenChip(settingsChips[k], k == i)
+        val chip = settingsChips[i]
+        settingsChipRow.post {
+            settingsChipRow.smoothScrollTo((chip.left - (settingsChipRow.width - chip.width) / 2).coerceAtLeast(0), 0)
+        }
+    }
+
+    /** Scrolls Settings to a section: 0 Appearance, 1 Home, 2 Gestures, 3 Privacy, 4 Downloads, 5 Browsing, 6 About. */
+    private fun settingsJump(i: Int) {
+        if (i !in settingsSecs.indices) return
+        settingsJumping = true
+        setSettingsChip(i)
+        settingsScroll.post {
+            settingsScroll.smoothScrollTo(0, (settingsSecs[i].top - dp(4)).coerceAtLeast(0))
+        }
+        settingsScroll.postDelayed({ settingsJumping = false }, 650)
+    }
+
+    /** Follows the list while the person scrolls it by hand. */
+    private fun syncSettingsChip(y: Int) {
+        var on = 0
+        for (k in settingsSecs.indices) {
+            if (settingsSecs[k].top - dp(48) <= y) on = k
+        }
+        val inner = settingsScroll.getChildAt(0)
+        if (inner != null && y > 0 && y + settingsScroll.height >= inner.height - dp(4)) {
+            on = settingsSecs.size - 1
+        }
+        if (on != settingsChipOn) setSettingsChip(on)
+    }
+
+    private fun appVersion(): String {
+        return try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+        } catch (e: Exception) {
+            ""
+        }
+    }
 
     private fun bindSettings() {
         swAds.setOnCheckedChangeListener(null)
@@ -6006,6 +6071,9 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<TextView>(R.id.rowMaxDlSub).text =
             "${Settings.maxDownloads} at a time  •  tap to change"
+        val ver = appVersion()
+        findViewById<TextView>(R.id.aboutSub).text =
+            if (ver.isEmpty()) "A calm, private browser" else "A calm, private browser  •  version $ver"
         findViewById<TextView>(R.id.rowClearTempSub).text =
             sizeText(tempBytes()) + " of leftover downloads and vault previews"
 

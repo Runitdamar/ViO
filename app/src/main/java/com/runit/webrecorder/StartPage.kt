@@ -19,7 +19,16 @@ object StartPage {
         }
     }
 
+    /** Shown until the list is first changed. */
+    private val defaults = listOf(
+        Shortcut("Google", "https://www.google.com"),
+        Shortcut("YouTube", "https://www.youtube.com"),
+        Shortcut("GitHub", "https://github.com"),
+        Shortcut("Codemagic", "https://codemagic.io")
+    )
+
     fun all(): List<Shortcut> {
+        if (!prefs.contains("shortcuts")) return defaults
         val out = ArrayList<Shortcut>()
         try {
             val arr = JSONArray(prefs.getString("shortcuts", "[]") ?: "[]")

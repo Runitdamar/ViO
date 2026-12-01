@@ -12,4 +12,11 @@
             <corners android:radius="26dp" />
         </shape>
     </item>
+    <!-- light falls from the top -->
+    <item android:bottom="1.5dp">
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#00CFD2B4" android:endColor="#8CCFD2B4" />
+            <corners android:radius="26dp" />
+        </shape>
+    </item>
 </layer-list>

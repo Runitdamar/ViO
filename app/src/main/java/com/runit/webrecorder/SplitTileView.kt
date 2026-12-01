@@ -3,15 +3,13 @@ package com.runit.webrecorder
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.LinearGradient
-import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.util.AttributeSet
+import androidx.core.graphics.ColorUtils
 import android.view.MotionEvent
-import android.view.View
-import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 
 /**
@@ -28,7 +26,6 @@ class SplitTileView @JvmOverloads constructor(
 
     private val d = resources.displayMetrics.density
     private val radius = 26f * d
-    private val lip = 1.5f * d
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rrect = Path()
     private val leftPath = Path()
@@ -36,24 +33,22 @@ class SplitTileView @JvmOverloads constructor(
     private val poly = Path()
     private val rect = RectF()
     private var inkShader: Shader? = null
+    private var creamShader: Shader? = null
     private var pressLeft = true
     private var down = false
 
     init {
         setWillNotDraw(false)
         isClickable = true
-        outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: Outline) {
-                outline.setRoundRect(0, 0, view.width, view.height, radius)
-            }
-        }
+        // No system shadow: it would show through the cut. onDraw paints its own, outside the tile only.
+        outlineProvider = null
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         val wf = w.toFloat()
         val hf = h.toFloat()
-        val slit = 2f * d
+        val slit = 2.5f * d
         rect.set(0f, 0f, wf, hf)
         rrect.reset()
         rrect.addRoundRect(rect, radius, radius, Path.Direction.CW)
@@ -76,20 +71,28 @@ class SplitTileView @JvmOverloads constructor(
         rightPath.reset()
         rightPath.op(rrect, poly, Path.Op.INTERSECT)
 
+        val surface = VioTheme.attrColor(context, R.attr.vioSurface)
+        val shade = ColorUtils.blendARGB(surface, VioTheme.attrColor(context, R.attr.vioBorder), 0.9f)
+        creamShader = LinearGradient(0f, 0f, 0f, hf, surface, shade, Shader.TileMode.CLAMP)
         inkShader = LinearGradient(0f, 0f, 0f, hf, 0xFF1C3027.toInt(), 0xFF0A1611.toInt(), Shader.TileMode.CLAMP)
     }
 
     override fun onDraw(canvas: Canvas) {
-        // cream half with a small lip at the bottom
         fill.shader = null
-        fill.color = VioTheme.attrColor(context, R.attr.vioBorder)
-        canvas.drawPath(leftPath, fill)
-        fill.color = VioTheme.attrColor(context, R.attr.vioSurface)
+        fill.color = 0x12000000
         canvas.save()
-        canvas.translate(0f, -lip)
-        canvas.drawPath(leftPath, fill)
+        canvas.clipOutPath(rrect)
+        for (i in 1..4) {
+            canvas.save()
+            canvas.translate(0f, i * 1.5f * d)
+            canvas.drawPath(rrect, fill)
+            canvas.restore()
+        }
         canvas.restore()
-        // ink half
+        // cream half, then ink half
+        fill.color = -1
+        fill.shader = creamShader
+        canvas.drawPath(leftPath, fill)
         fill.shader = inkShader
         canvas.drawPath(rightPath, fill)
         fill.shader = null

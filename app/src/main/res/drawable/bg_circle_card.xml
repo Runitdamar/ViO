@@ -10,4 +10,10 @@
             <solid android:color="?attr/vioSurface" />
         </shape>
     </item>
+    <!-- light falls from the top -->
+    <item android:bottom="1.5dp">
+        <shape android:shape="oval">
+            <gradient android:angle="270" android:startColor="#00CFD2B4" android:endColor="#99CFD2B4" />
+        </shape>
+    </item>
 </layer-list>

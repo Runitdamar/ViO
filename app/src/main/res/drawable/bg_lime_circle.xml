@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <solid android:color="?attr/vioAccent" />
-</shape>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="?attr/vioAccent" />
+        </shape>
+    </item>
+    <!-- light falls from the top -->
+    <item>
+        <shape android:shape="oval">
+            <gradient android:angle="270" android:startColor="#33FFFFFF" android:endColor="#1F000000" />
+        </shape>
+    </item>
+</layer-list>

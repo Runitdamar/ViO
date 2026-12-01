@@ -62,12 +62,29 @@ object VioTheme {
         c.isAppearanceLightNavigationBars = !dark
     }
 
-    /** App text size = what the phone uses x the size picked in Settings. */
+    /** The screen width (in dp) that the design was drawn at. */
+    private const val DESIGN_WIDTH_DP = 390f
+
+    /**
+     * Density that makes a narrower phone show the whole design in proportion (a 360dp phone draws
+     * everything at about 92%). Wider screens keep their own density.
+     */
+    private fun designDensity(): Int {
+        val m = Resources.getSystem().displayMetrics
+        val shortSideDp = minOf(m.widthPixels, m.heightPixels) * 160f / m.densityDpi
+        val factor = (shortSideDp / DESIGN_WIDTH_DP).coerceIn(0.85f, 1f)
+        return Math.round(m.densityDpi * factor)
+    }
+
+    /**
+     * Sets the app's scale and text size (what the phone uses x the size picked in Settings).
+     */
     @Suppress("DEPRECATION")
     fun applyFontScale(a: Activity) {
         val res = a.resources
         val cfg = Configuration(res.configuration)
         cfg.fontScale = Resources.getSystem().configuration.fontScale * Settings.uiTextScale / 100f
+        cfg.densityDpi = designDensity()
         res.updateConfiguration(cfg, res.displayMetrics)
     }
 

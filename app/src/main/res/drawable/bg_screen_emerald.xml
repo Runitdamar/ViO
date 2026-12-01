@@ -1,8 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <gradient
-        android:angle="270"
-        android:centerColor="@color/emerald_bg_mid"
-        android:endColor="@color/emerald_bg_bottom"
-        android:startColor="@color/emerald_bg" />
-</shape>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:centerColor="@color/emerald_bg_mid"
+                android:endColor="@color/emerald_bg_bottom"
+                android:startColor="@color/emerald_bg" />
+        </shape>
+    </item>
+    <!-- soft beams of light in the top right corner -->
+    <item>
+        <aapt:attr name="android:drawable">
+            <vector
+                android:width="390dp"
+                android:height="844dp"
+                android:viewportWidth="390"
+                android:viewportHeight="844">
+                <path android:pathData="M181,0L272,0L360,214L326,250Z">
+                    <aapt:attr name="android:fillColor">
+                        <gradient
+                            android:endColor="#00FFFFFF"
+                            android:endX="345"
+                            android:endY="240"
+                            android:startColor="#26FFFFFF"
+                            android:startX="226"
+                            android:startY="0"
+                            android:type="linear" />
+                    </aapt:attr>
+                </path>
+                <path android:pathData="M390,70L390,160L345,262L326,214Z">
+                    <aapt:attr name="android:fillColor">
+                        <gradient
+                            android:endColor="#00FFFFFF"
+                            android:endX="336"
+                            android:endY="260"
+                            android:startColor="#17FFFFFF"
+                            android:startX="390"
+                            android:startY="100"
+                            android:type="linear" />
+                    </aapt:attr>
+                </path>
+            </vector>
+        </aapt:attr>
+    </item>
+</layer-list>

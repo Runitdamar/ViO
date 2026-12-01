@@ -1,19 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Knob with its spacing built in. (An <inset> here made SwitchCompat push the knob off the track.) -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_checked="true">
-        <inset android:inset="4dp">
-            <shape android:shape="oval">
-                <solid android:color="?attr/vioAccent" />
-                <size android:width="22dp" android:height="22dp" />
-            </shape>
-        </inset>
+        <layer-list>
+            <item
+                android:bottom="4dp"
+                android:left="1.5dp"
+                android:right="1.5dp"
+                android:top="4dp">
+                <shape android:shape="oval">
+                    <solid android:color="?attr/vioAccent" />
+                    <size android:width="22dp" android:height="22dp" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
     <item>
-        <inset android:inset="4dp">
-            <shape android:shape="oval">
-                <solid android:color="#6B7A72" />
-                <size android:width="22dp" android:height="22dp" />
-            </shape>
-        </inset>
+        <layer-list>
+            <item
+                android:bottom="4dp"
+                android:left="1.5dp"
+                android:right="1.5dp"
+                android:top="4dp">
+                <shape android:shape="oval">
+                    <solid android:color="#6B7A72" />
+                    <size android:width="22dp" android:height="22dp" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
 </selector>

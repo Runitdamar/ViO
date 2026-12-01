@@ -38,6 +38,7 @@
     <style name="Widget.Vio.Switch" parent="Widget.AppCompat.CompoundButton.Switch">
         <item name="android:thumb">@drawable/vio_switch_thumb</item>
         <item name="track">@drawable/vio_switch_track</item>
+        <item name="switchMinWidth">0dp</item>
     </style>
 
     <!-- Dialogs are cream cards in every theme, so both use the light dialog parent (dark text) -->

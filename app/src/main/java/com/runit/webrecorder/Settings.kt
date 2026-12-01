@@ -161,7 +161,7 @@ object Settings {
 
     /** 0 = follow the phone, 1 = light, 2 = dark. */
     var themeMode: Int
-        get() = prefs.getInt("theme_mode", 0).coerceIn(0, 2)
+        get() = prefs.getInt("theme_mode", 2).coerceIn(0, 2)
         set(v) = prefs.edit().putInt("theme_mode", v).apply()
 
     /** Index into the accent colour list (see VioTheme). Old saved colours that no longer exist fall back to Lime. */
@@ -225,7 +225,7 @@ object Settings {
 
     /** Shortcuts per row (3-5). */
     var shortcutCols: Int
-        get() = prefs.getInt("shortcut_cols", 4).coerceIn(3, 5)
+        get() = prefs.getInt("shortcut_cols", 5).coerceIn(3, 5)
         set(v) = prefs.edit().putInt("shortcut_cols", v.coerceIn(3, 5)).apply()
 
     // ---- toolbar ----

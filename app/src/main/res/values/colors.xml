@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Emerald look (used by the "Dark" theme): green screen, cream cards, ink bar -->
-    <color name="emerald_bg">#128560</color>
-    <color name="emerald_bg_mid">#0B6B4F</color>
-    <color name="emerald_bg_bottom">#06503B</color>
+    <color name="emerald_bg">#1D8F6D</color>
+    <color name="emerald_bg_mid">#0F5E47</color>
+    <color name="emerald_bg_bottom">#0C4A38</color>
     <color name="emerald_surface">#FBF8EE</color>
     <color name="emerald_text">#0B1A14</color>
     <color name="emerald_subtext">#55635A</color>

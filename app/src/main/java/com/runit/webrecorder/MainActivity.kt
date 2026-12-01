@@ -566,6 +566,11 @@ class MainActivity : AppCompatActivity() {
         seeAll = findViewById(R.id.seeAll)
         tileRec = findViewById(R.id.tileRec)
         tileStop = findViewById(R.id.tileStop)
+        // Sparkles and grain on the two feature cards
+        findViewById<View>(R.id.tileRec).foreground =
+            SparkleDrawable.record(resources.displayMetrics.density, VioTheme.attrColor(this, R.attr.vioAccent))
+        findViewById<View>(R.id.homeShields).foreground =
+            SparkleDrawable.shields(resources.displayMetrics.density)
         lblRec = findViewById(R.id.lblRec)
         lblDownload = findViewById(R.id.lblDownload)
         lblRecSub = findViewById(R.id.lblRecSub)
@@ -1720,7 +1725,8 @@ class MainActivity : AppCompatActivity() {
                     s.title.ifBlank { hostOf(s.url) },
                     letter,
                     { openFromHome(s.url) },
-                    { showShortcutMenu(i) }
+                    { showShortcutMenu(i) },
+                    shortcutIcon(s.url)
                 )
             )
         }
@@ -1750,7 +1756,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun shortcutTile(label: String, letter: String, click: () -> Unit, longClick: (() -> Unit)?): View {
+    /** A few well-known sites get an icon instead of their first letter. 0 = use the letter. */
+    private fun shortcutIcon(url: String): Int = when (hostOf(url).removePrefix("www.").removePrefix("m.")) {
+        "youtube.com" -> R.drawable.ic_play
+        "github.com" -> R.drawable.ic_code
+        else -> 0
+    }
+
+    private fun shortcutTile(
+        label: String,
+        letter: String,
+        click: () -> Unit,
+        longClick: (() -> Unit)?,
+        icon: Int = 0
+    ): View {
         val box = LinearLayout(this)
         box.orientation = LinearLayout.VERTICAL
         box.gravity = Gravity.CENTER_HORIZONTAL
@@ -1767,6 +1786,13 @@ class MainActivity : AppCompatActivity() {
         av.typeface = ResourcesCompat.getFont(this, R.font.instrument_serif)
         av.setBackgroundResource(if (isAdd) R.drawable.bg_circle_dashed else R.drawable.bg_circle_card)
         if (!isAdd) av.elevation = dp(5).toFloat()
+        if (icon != 0) {
+            av.text = ""
+            val ic = ContextCompat.getDrawable(this, icon)?.mutate()
+            ic?.setTint(color(R.attr.vioText))
+            av.foreground = ic
+            av.foregroundGravity = Gravity.CENTER
+        }
         box.addView(av, LinearLayout.LayoutParams(dp(56), dp(56)))
 
         val tv = TextView(this)
@@ -4280,7 +4306,7 @@ class MainActivity : AppCompatActivity() {
         lblRecSub.text = if (saving) "Please wait" else if (rec) "Tap the square to stop" else "Screen and sound"
         tileRec.setBackgroundResource(if (rec) R.drawable.bg_tile_ink_rec else R.drawable.bg_tile_ink)
         recDot.setColorFilter(color(if (rec) R.color.vio_red else R.color.ink))
-        tileStop.alpha = if (rec) 1f else 0.4f
+        tileStop.visibility = if (rec) View.VISIBLE else View.GONE
         lblDownload.text = when {
             active.isNotEmpty() -> "${active.size} active"
             items.isNotEmpty() -> "${items.size} found"
@@ -5446,7 +5472,7 @@ class MainActivity : AppCompatActivity() {
         val order = homeOrderList().joinToString(",")
         val vis = homeKeys.joinToString("") { if (homeVisible(it)) "1" else "0" }
         return when {
-            order == "greeting,search,tiles,shortcuts,recent" && vis == "11111" && Settings.shortcutCols == 4 -> "Classic"
+            order == "greeting,search,tiles,shortcuts,recent" && vis == "11111" && Settings.shortcutCols == 5 -> "Classic"
             order == "greeting,search,shortcuts,tiles,recent" && vis == "11010" -> "Minimal"
             order == "search,shortcuts,tiles,recent,greeting" && vis == "11111" -> "Quick access"
             else -> "Custom"
@@ -5511,7 +5537,7 @@ class MainActivity : AppCompatActivity() {
                     Settings.showTiles = tiles
                     Settings.showShortcuts = shortcuts
                     Settings.showRecent = recent
-                    Settings.shortcutCols = 4
+                    Settings.shortcutCols = 5
                     changed { fill() }
                 }
                 val lp = LinearLayout.LayoutParams(0, dp(36), 1f)

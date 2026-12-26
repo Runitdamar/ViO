@@ -290,6 +290,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swSwipe: SwitchCompat
     private lateinit var swPull: SwitchCompat
     private lateinit var swShortcuts: SwitchCompat
+    private lateinit var swWifiOnly: SwitchCompat
     private lateinit var swRecentHome: SwitchCompat
     private var tabQuery = ""
     private lateinit var wallpaperView: ImageView
@@ -451,7 +452,13 @@ class MainActivity : AppCompatActivity() {
         applyToolbarLayout()
         applyToolbarButtons()
 
+        // Bring back downloads from the last run (paused), keep their files, and watch the network
+        DownloadStore.init(this)
+        DownloadCenter.restore(this)
+        val restoredMax = DownloadCenter.maxItemId() + 1
+        if (itemIds.get() < restoredMax) itemIds.set(restoredMax)
         DownloadCenter.cleanTemp(this)
+        NetMonitor.init(this)
         DownloadCenter.onEvent = { msg ->
             uiHandler.post { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
         }
@@ -612,6 +619,7 @@ class MainActivity : AppCompatActivity() {
         swSwipe = findViewById(R.id.swSwipe)
         swPull = findViewById(R.id.swPull)
         swShortcuts = findViewById(R.id.swShortcuts)
+        swWifiOnly = findViewById(R.id.swWifiOnly)
         swRecentHome = findViewById(R.id.swRecentHome)
         swAds = findViewById(R.id.swAds)
         swHttps = findViewById(R.id.swHttps)
@@ -737,7 +745,7 @@ class MainActivity : AppCompatActivity() {
         // Tapping anywhere on a switch row flips its switch
         for (sw in listOf(
             swAds, swHttps, swCookies, swFp, swLockApp, swLockPrivate,
-            swSuggest, swSwipe, swPull, swShortcuts, swRecentHome
+            swSuggest, swSwipe, swPull, swShortcuts, swRecentHome, swWifiOnly
         )) {
             (sw.parent as View).setOnClickListener { sw.toggle() }
         }
@@ -897,6 +905,18 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Settings: downloads + storage
+        findViewById<View>(R.id.rowSpeedLimit).setOnClickListener {
+            val steps = DownloadUtil.SPEED_STEPS
+            val i = steps.indexOf(Settings.speedLimitKBps)
+            Settings.speedLimitKBps = steps[(i + 1) % steps.size]
+            bindSettings()
+        }
+        findViewById<View>(R.id.rowConnections).setOnClickListener {
+            val steps = DownloadUtil.CONNECTION_STEPS
+            val i = steps.indexOf(Settings.connections)
+            Settings.connections = steps[(i + 1) % steps.size]
+            bindSettings()
+        }
         findViewById<View>(R.id.rowMaxDl).setOnClickListener {
             Settings.maxDownloads = if (Settings.maxDownloads >= 3) 1 else Settings.maxDownloads + 1
             DownloadCenter.applyParallelism()
@@ -1098,7 +1118,8 @@ class MainActivity : AppCompatActivity() {
         wv.addJavascriptInterface(
             WebBridge(
                 { info, playing -> uiHandler.post { onVideoInfo(tab, info, playing) } },
-                { }
+                { },
+                { url, kind -> sniffer.addManifest(url, kind) }
             ),
             "WRBridge"
         )
@@ -1125,6 +1146,14 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest?
             ): Boolean {
                 val req = request ?: return false
+                val scheme = (req.url.scheme ?: "").lowercase()
+                if (scheme != "http" && scheme != "https") {
+                    // pages the WebView renders itself
+                    if (scheme in setOf("about", "data", "blob", "javascript", "file", "content", "view-source")) return false
+                    // anything else is an app link (intent:, tel:, upi:, whatsapp: ...): never load it in the page
+                    if (req.isForMainFrame) openExternalLink(view, req.url.toString())
+                    return true
+                }
                 if (!req.isForMainFrame) return false
                 val orig = req.url.toString()
                 syncDesktop(tab, orig)
@@ -1143,6 +1172,8 @@ class MainActivity : AppCompatActivity() {
             ) {
                 val req = request
                 if (req != null && req.isForMainFrame) {
+                    // app links are handled in shouldOverrideUrlLoading; never show the error page for them
+                    if (error?.errorCode == WebViewClient.ERROR_UNSUPPORTED_SCHEME) return
                     val orig = tab.httpFallback
                     if (orig != null && req.url.toString().startsWith("https://")) {
                         tab.httpFallback = null
@@ -1176,7 +1207,7 @@ class MainActivity : AppCompatActivity() {
                         tab.blocked.incrementAndGet()
                         return Shields.emptyResponse()
                     }
-                    sniffer.checkRequest(request.url.toString())
+                    sniffer.checkRequest(request.url.toString(), request.requestHeaders)
                 }
                 return super.shouldInterceptRequest(view, request)
             }
@@ -3807,6 +3838,66 @@ class MainActivity : AppCompatActivity() {
         seeAll.text = if (showAllRecent) "Show less" else "See all"
     }
 
+    /** Hands an app link (intent:, tel:, mailto:, upi:, whatsapp: ...) to the app that handles it, after asking. */
+    private fun openExternalLink(view: WebView?, url: String) {
+        var intent: Intent? = null
+        var fallback: String? = null
+        try {
+            if (url.startsWith("intent:", true)) {
+                val i = Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
+                fallback = i.getStringExtra("browser_fallback_url")
+                i.addCategory(Intent.CATEGORY_BROWSABLE)
+                i.component = null
+                i.selector = null
+                intent = i
+            } else {
+                intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
+            }
+        } catch (_: Exception) {
+        }
+        val target = intent
+        fun fail() {
+            val fb = fallback
+            if (fb != null && (fb.startsWith("http://") || fb.startsWith("https://"))) {
+                view?.loadUrl(fb)
+                return
+            }
+            val pkg = target?.`package`
+            if (pkg != null) {
+                try {
+                    val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))
+                    market.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(market)
+                    return
+                } catch (_: Exception) {
+                }
+            }
+            toast("No app found to open this link")
+        }
+        if (target == null) {
+            fail()
+            return
+        }
+        val label = try {
+            val ri = packageManager.resolveActivity(target, 0)
+            ri?.loadLabel(packageManager)?.toString()
+        } catch (_: Exception) {
+            null
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Open in another app?")
+            .setMessage(if (label != null) "This page wants to open $label." else "This page wants to open another app.")
+            .setPositiveButton("Open") { _, _ ->
+                try {
+                    startActivity(target)
+                } catch (_: Exception) {
+                    fail()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun hostOf(url: String): String {
         val host = try {
             Uri.parse(url).host
@@ -3997,7 +4088,7 @@ class MainActivity : AppCompatActivity() {
         }
         askNotificationOnce()
         val vs = item.variants
-        if (item.kind == VideoItem.Kind.HLS && vs.size > 1) {
+        if (item.kind != VideoItem.Kind.FILE && vs.size > 1) {
             val labels = vs.map { v ->
                 val br = DownloadUtil.formatBitrate(v.bandwidth)
                 if (br.isEmpty()) v.label else v.label + "  •  " + br
@@ -4108,6 +4199,10 @@ class MainActivity : AppCompatActivity() {
         if (active > 0) parts.add("$active active")
         if (paused > 0) parts.add("$paused paused")
         if (failed > 0) parts.add("$failed failed")
+        val waiting = DownloadCenter.waitingCount()
+        if (waiting > 0) parts.add(NetMonitor.reason().lowercase())
+        val totalSpeed = DownloadCenter.all().filter { it.isBusy() }.sumOf { it.speedBps }
+        DownloadUtil.formatSpeed(totalSpeed).takeIf { it.isNotEmpty() }?.let { parts.add(it) }
         dlQueueInfo.text = parts.joinToString(" • ") + "  (max " + Settings.maxDownloads + " at once)"
         dlPauseAll.visibility = if (active > 0) View.VISIBLE else View.GONE
         dlResumeAll.visibility = if (paused > 0 || failed > 0) View.VISIBLE else View.GONE
@@ -4350,7 +4445,8 @@ class MainActivity : AppCompatActivity() {
             item.kind == VideoItem.Kind.HLS,
             item.userAgent,
             item.referer,
-            Http.cookieFor(url)
+            Http.cookieFor(url),
+            item.kind == VideoItem.Kind.DASH
         )
     }
 
@@ -6097,6 +6193,16 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<TextView>(R.id.rowMaxDlSub).text =
             "${Settings.maxDownloads} at a time  •  tap to change"
+        findViewById<TextView>(R.id.rowSpeedLimitSub).text =
+            DownloadUtil.speedLabel(Settings.speedLimitKBps) + "  •  tap to change"
+        findViewById<TextView>(R.id.rowConnectionsSub).text =
+            DownloadUtil.connectionsLabel(Settings.connections) + "  •  more is faster on big files  •  tap to change"
+        swWifiOnly.setOnCheckedChangeListener(null)
+        swWifiOnly.isChecked = Settings.wifiOnly
+        swWifiOnly.setOnCheckedChangeListener { _, c ->
+            Settings.wifiOnly = c
+            DownloadCenter.onNetworkChanged()
+        }
         val ver = appVersion()
         findViewById<TextView>(R.id.aboutSub).text =
             if (ver.isEmpty()) "A calm, private browser" else "A calm, private browser  •  version $ver"

@@ -50,6 +50,7 @@ class PlayerActivity : AppCompatActivity() {
         private const val X_AUDIO = "audio"
         private const val X_VAULT = "vault"
         private const val X_SHUFFLE = "shuffle"
+        private const val X_DASH = "dash"
 
         fun start(
             ctx: Context,
@@ -58,9 +59,11 @@ class PlayerActivity : AppCompatActivity() {
             hls: Boolean = false,
             ua: String? = null,
             referer: String? = null,
-            cookie: String? = null
+            cookie: String? = null,
+            dash: Boolean = false
         ) {
             val i = Intent(ctx, PlayerActivity::class.java)
+            i.putExtra(X_DASH, dash)
             i.putExtra(X_URI, uri)
             i.putExtra(X_TITLE, title)
             i.putExtra(X_HLS, hls)
@@ -195,6 +198,7 @@ class PlayerActivity : AppCompatActivity() {
         val p = buildPlayer(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)))
         val item = MediaItem.Builder().setUri(Uri.parse(uri))
         if (intent.getBooleanExtra(X_HLS, false)) item.setMimeType("application/x-mpegURL")
+        else if (intent.getBooleanExtra(X_DASH, false)) item.setMimeType("application/dash+xml")
         p.setMediaItem(item.build())
         showTitle(0, 1)
         p.prepare()

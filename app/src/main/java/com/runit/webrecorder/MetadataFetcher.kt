@@ -36,7 +36,13 @@ object MetadataFetcher {
             item.probeState = 1
         }
         try {
-            if (item.kind == VideoItem.Kind.HLS) probeHls(item) else probeFile(item)
+            if (item.kind == VideoItem.Kind.FILE) probeFile(item)
+            // probeFile may find out the "file" is really a playlist or manifest
+            when (item.kind) {
+                VideoItem.Kind.HLS -> probeHls(item)
+                VideoItem.Kind.DASH -> probeDash(item)
+                else -> {}
+            }
             item.probeState = 2
         } catch (_: Exception) {
             item.probeState = 3
@@ -105,6 +111,10 @@ object MetadataFetcher {
             }
             if (total <= 0 && code == 200) total = conn.contentLengthLong
             item.sizeBytes = total
+            // Remember what the file looked like, so a resume can tell if it changed (strong ETags only)
+            val et = conn.getHeaderField("ETag")
+            item.etag = if (et != null && !et.startsWith("W/")) et else null
+            item.lastModified = conn.getHeaderField("Last-Modified")
             item.acceptsRanges = code == 206 ||
                 (conn.getHeaderField("Accept-Ranges") ?: "").contains("bytes", true)
 
@@ -114,6 +124,22 @@ object MetadataFetcher {
             val name = DownloadUtil.parseFileName(conn.getHeaderField("Content-Disposition"))
             if (name != null) item.serverFileName = name
 
+            // A playlist or manifest without a telling file name: switch to the stream handlers
+            if (type == "application/vnd.apple.mpegurl" || type == "application/x-mpegurl" || type == "audio/mpegurl" ||
+                type == "audio/x-mpegurl"
+            ) {
+                item.kind = VideoItem.Kind.HLS
+                item.sizeBytes = -1L
+                item.acceptsRanges = false
+                return
+            }
+            if (type == "application/dash+xml") {
+                item.kind = VideoItem.Kind.DASH
+                item.sizeBytes = -1L
+                item.acceptsRanges = false
+                return
+            }
+
             // Not really a video?
             if (type != null && (type.startsWith("audio/") || type.startsWith("image/") ||
                     type.startsWith("text/") || type == "application/json")
@@ -121,9 +147,6 @@ object MetadataFetcher {
                 item.hidden = true
             } else if (total in 1 until MIN_VIDEO_BYTES) {
                 item.hidden = true
-            }
-            if (type == "application/vnd.apple.mpegurl" || type == "application/x-mpegurl") {
-                item.kind = VideoItem.Kind.HLS
             }
         } finally {
             o.conn.disconnect()
@@ -162,6 +185,35 @@ object MetadataFetcher {
         item.problem = when {
             !media.ended -> "Live stream (not supported yet)"
             media.keys.any { it.method != "AES-128" } -> "Protected stream (DRM)"
+            else -> null
+        }
+    }
+
+    // ---------------------------------------------------------------- DASH
+
+    private fun probeDash(item: VideoItem) {
+        val text = Http.getText(item.url, item.userAgent, item.referer)
+        if (!text.contains("<MPD")) {
+            item.hidden = true
+            throw java.io.IOException("not a manifest")
+        }
+        item.mime = "application/dash+xml"
+        val mf = DashParser.parse(text, item.url)
+        val vs = mf.variants(item.url).sortedByDescending { it.height * 100000L + it.bandwidth }
+        item.variants = vs
+        item.master = HlsMaster(vs, emptyList())
+        val best = mf.bestVideo()
+        if (best != null) {
+            item.width = best.width
+            item.height = best.height
+            item.bitrate = best.bandwidth + (mf.audioFor(best)?.bandwidth ?: 0L)
+        } else {
+            item.bitrate = mf.audios.maxOfOrNull { it.bandwidth } ?: 0L
+        }
+        item.durationMs = (mf.durationSec * 1000).toLong()
+        item.problem = when {
+            mf.live -> "Live stream (not supported yet)"
+            mf.drm -> "Protected stream (DRM)"
             else -> null
         }
     }

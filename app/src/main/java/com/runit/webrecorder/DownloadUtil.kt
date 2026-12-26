@@ -11,12 +11,31 @@ object DownloadUtil {
     const val MAX_RETRIES = 5
 
     /** How many parallel connections to use for a file of this size. */
-    fun connectionsFor(total: Long): Int = when {
-        total < MIN_SPLIT_BYTES -> 1
-        total < 8_000_000L -> 2
-        total < 64_000_000L -> 4
-        else -> 6
+    fun connectionsFor(total: Long, preferred: Int = 0): Int {
+        if (total < MIN_SPLIT_BYTES) return 1
+        if (preferred > 0) return preferred.coerceIn(1, 16)
+        return when {
+            total < 8_000_000L -> 2
+            total < 64_000_000L -> 4
+            total < 512_000_000L -> 6
+            else -> 8
+        }
     }
+
+    /** Size of one work chunk: small enough that fast connections pick up the slack of slow ones. */
+    fun chunkSizeFor(total: Long, workers: Int): Long =
+        (total / (workers.coerceAtLeast(1) * 4L)).coerceIn(2_000_000L, 16_000_000L)
+
+    val SPEED_STEPS = intArrayOf(0, 256, 512, 1024, 2048, 5120)
+    val CONNECTION_STEPS = intArrayOf(0, 2, 4, 8, 12)
+
+    fun speedLabel(kbps: Int): String = when {
+        kbps <= 0 -> "No limit"
+        kbps >= 1024 -> (kbps / 1024).toString() + " MB/s"
+        else -> "$kbps KB/s"
+    }
+
+    fun connectionsLabel(n: Int): String = if (n <= 0) "Auto" else "$n connections"
 
     /** Splits [0, total) into [parts] inclusive ranges: each entry is [start, end]. */
     fun splitRanges(total: Long, parts: Int): List<LongArray> {

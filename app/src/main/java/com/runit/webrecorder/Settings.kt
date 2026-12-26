@@ -109,6 +109,21 @@ object Settings {
 
     fun blockedThisWeek(): Int = blockedDays().sum()
 
+    /** Only download on Wi-Fi (or any unmetered network). */
+    var wifiOnly: Boolean
+        get() = prefs.getBoolean("wifi_only", false)
+        set(v) = prefs.edit().putBoolean("wifi_only", v).apply()
+
+    /** Total download speed limit in KB/s, 0 = no limit. */
+    var speedLimitKBps: Int
+        get() = prefs.getInt("speed_limit_kbps", 0).coerceAtLeast(0)
+        set(v) = prefs.edit().putInt("speed_limit_kbps", v.coerceAtLeast(0)).apply()
+
+    /** Connections per file, 0 = automatic by file size. */
+    var connections: Int
+        get() = prefs.getInt("connections", 0).coerceIn(0, 16)
+        set(v) = prefs.edit().putInt("connections", v.coerceIn(0, 16)).apply()
+
     /** How many downloads run at the same time (1-3). */
     var maxDownloads: Int
         get() = prefs.getInt("max_downloads", 2).coerceIn(1, 3)

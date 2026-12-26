@@ -56,7 +56,10 @@ class VideoSniffer(
 ) {
 
     companion object {
-        private val EXTS = listOf(".mp4", ".webm", ".mkv", ".mov", ".m4v", ".3gp", ".m3u8")
+        private val EXTS = listOf(".mp4", ".webm", ".mkv", ".mov", ".m4v", ".3gp", ".m3u8", ".mpd")
+
+        // Files that can contain ".m3u8" / ".mpd" in their name but are not manifests
+        private val NOT_MANIFEST = listOf(".js", ".css", ".json", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".html", ".woff", ".woff2", ".ico", ".map", ".txt")
         private const val MAX_ITEMS = 40
 
         // Injected into every page: reports <video> info (title, poster, size, sources) and play / end
@@ -93,6 +96,45 @@ class VideoSniffer(
     var t = e.target;
     return (t && t.tagName === 'VIDEO') ? t : null;
   }
+  // Playlists / manifests that players load through fetch() or XMLHttpRequest, found by their content type
+  function manKind(t) {
+    t = (t || '').toLowerCase();
+    if (t.indexOf('mpegurl') >= 0) return 'hls';
+    if (t.indexOf('dash+xml') >= 0) return 'dash';
+    return '';
+  }
+  function report(u, t) {
+    try {
+      var k = manKind(t);
+      if (k && u) WRBridge.onMedia(abs(u), k);
+    } catch (x) {}
+  }
+  try {
+    if (window.fetch) {
+      var origFetch = window.fetch;
+      window.fetch = function() {
+        var a = arguments;
+        var p = origFetch.apply(this, a);
+        try {
+          p.then(function(r) {
+            try { report(r.url || (typeof a[0] === 'string' ? a[0] : a[0].url), r.headers.get('content-type')); } catch (x) {}
+          }, function() {});
+        } catch (x) {}
+        return p;
+      };
+    }
+    var xOpen = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function(m, u) {
+      var self = this;
+      this.__wrUrl = u;
+      this.addEventListener('readystatechange', function() {
+        if (self.readyState === 2) {
+          try { report(self.responseURL || self.__wrUrl, self.getResponseHeader('content-type')); } catch (x) {}
+        }
+      });
+      return xOpen.apply(this, arguments);
+    };
+  } catch (x) {}
   document.addEventListener('playing', function(e) {
     var v = vid(e);
     if (v) WRBridge.onVideo(info(v), true);
@@ -143,12 +185,24 @@ class VideoSniffer(
     }
 
     // Called for every network request the page makes (background thread)
-    fun checkRequest(url: String) {
+    fun checkRequest(url: String, headers: Map<String, String>? = null) {
         val lower = url.lowercase()
         if (!lower.startsWith("http://") && !lower.startsWith("https://")) return
         val path = lower.substringBefore('?').substringBefore('#')
-        if (EXTS.none { path.endsWith(it) }) return
+        val direct = EXTS.any { path.endsWith(it) }
+        // Playlists are often served from URLs like /master.m3u8/index or /x.mpd;token
+        val manifest = !direct && (VideoItem.isPlaylistUrl(url) || VideoItem.isDashUrl(url)) &&
+            NOT_MANIFEST.none { path.endsWith(it) }
+        if (!direct && !manifest) return
+        // Keep the page's own headers for this site (Origin, Authorization ...): some CDNs check them
+        Http.remember(url, headers)
         add(url)
+    }
+
+    /** The page's JavaScript loaded a playlist / manifest (found by content type). [kind] is "hls" or "dash". */
+    fun addManifest(url: String, kind: String) {
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return
+        add(url, if (kind == "dash") VideoItem.Kind.DASH else VideoItem.Kind.HLS)
     }
 
     /** Page told us about a <video>: add it if needed and fill in title, poster, size. */
@@ -156,7 +210,7 @@ class VideoSniffer(
         var item: VideoItem? = null
         val src = info.src
         if (src.startsWith("http://") || src.startsWith("https://")) {
-            if (!src.lowercase().substringBefore('?').endsWith(".mpd")) item = add(src)
+            item = add(src)
         } else if (info.sources.isNotEmpty()) {
             val best = info.sources
                 .filter { it.url.startsWith("http") }
@@ -189,7 +243,7 @@ class VideoSniffer(
         MetadataFetcher.loadDetails(item) { onChange?.invoke() }
     }
 
-    private fun add(url: String): VideoItem? {
+    private fun add(url: String, hint: VideoItem.Kind? = null): VideoItem? {
         var created: VideoItem? = null
         synchronized(items) {
             val existing = items[url]
@@ -210,6 +264,7 @@ class VideoSniffer(
                 hostOf(url),
                 titleFrom(url, index)
             )
+            if (hint != null) item.kind = hint
             items[url] = item
             created = item
         }
@@ -269,8 +324,14 @@ class VideoSniffer(
  */
 class WebBridge(
     private val video: (PageInfo, Boolean) -> Unit,
-    private val ended: () -> Unit
+    private val ended: () -> Unit,
+    private val media: (String, String) -> Unit = { _, _ -> }
 ) {
+    @JavascriptInterface
+    fun onMedia(url: String, kind: String) {
+        media(url, kind)
+    }
+
     @JavascriptInterface
     fun onVideo(json: String, playing: Boolean) {
         val info = PageInfo.parse(json) ?: return

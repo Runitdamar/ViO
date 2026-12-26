@@ -14,15 +14,24 @@ import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Downloads an HLS stream (VOD): parallel segment fetching, AES-128 decryption, optional separate
- * audio stream, then joins everything into an MP4.
+ * Downloads an HLS or DASH stream (VOD): parallel segment fetching, AES-128 decryption, optional separate
+ * audio stream, then joins everything into an MP4. DASH manifests are turned into the same segment lists.
+ * Progress is committed after every written segment so the download can resume after a restart.
  */
 object HlsDownloader {
 
-    private const val WINDOW = 4
+    private fun window(): Int {
+        val c = Settings.connections
+        return if (c <= 0) 4 else c.coerceIn(2, 8)
+    }
 
-    class Track(val media: HlsMedia, val file: File) {
-        @Volatile var next = 0
+    /** How far a track got: segments written, and the file length that goes with them. */
+    class Commit(val next: Int, val bytes: Long)
+
+    class Track(val media: HlsMedia, val file: File, val ext: String? = null) {
+        @Volatile var commit = Commit(0, 0L)
+        val next: Int get() = commit.next
+        val whole: Boolean get() = media.segments.size == 1 && media.keys.isEmpty()
     }
 
     class State(val tracks: List<Track>, val keys: ConcurrentHashMap<String, ByteArray>)
@@ -31,8 +40,9 @@ object HlsDownloader {
     fun download(item: VideoItem, dir: File, tracker: Tracker): Pair<File, String> {
         var st = item.engineState as? State
         if (st == null) {
-            st = plan(item, dir)
+            st = if (item.kind == VideoItem.Kind.DASH) planDash(item, dir) else plan(item, dir)
             item.engineState = st
+            applyResume(item, st)
         }
         val state = st
         tracker.total = -1L
@@ -41,8 +51,28 @@ object HlsDownloader {
         if (dir.usableSpace < est * 2) throw IOException("Not enough storage space")
 
         val totalSegs = state.tracks.sumOf { it.media.segments.size }
+        // A stream that is just whole files can show real byte progress
+        if (state.tracks.all { it.whole }) {
+            var sum = 0L
+            for (t in state.tracks) {
+                val n = wholeLength(item, t.media.segments[0].url)
+                if (n <= 0) {
+                    sum = -1L
+                    break
+                }
+                sum += n
+            }
+            if (sum > 0) {
+                if (dir.usableSpace < sum + sum / 10) throw IOException("Not enough storage space")
+                tracker.total = sum
+            }
+        }
+        var base = 0L
+        for (t in state.tracks) base += if (t.whole) t.file.length() else 0L
+        if (tracker.total > 0) tracker.setDone(base)
+        tracker.setSegments(state.tracks.sumOf { it.next }, totalSegs)
         for (t in state.tracks) {
-            downloadTrack(item, t, state, tracker, totalSegs)
+            if (t.whole) downloadWhole(item, t, tracker) else downloadTrack(item, t, state, tracker, totalSegs)
         }
 
         // Join into one MP4
@@ -68,8 +98,9 @@ object HlsDownloader {
         out.delete()
         if (a == null) {
             item.engineState = null
-            val fmp4 = state.tracks[0].media.map != null
-            return Pair(v, if (fmp4) "mp4" else "ts")
+            val t0 = state.tracks[0]
+            val fmp4 = t0.media.map != null
+            return Pair(v, t0.ext ?: if (fmp4) "mp4" else "ts")
         }
         throw IOException("Couldn't merge audio and video")
     }
@@ -95,16 +126,107 @@ object HlsDownloader {
 
         val tracks = ArrayList<Track>()
         val vf = File(dir, "${item.id}_v.bin")
-        vf.delete()
+        if (item.hlsResume == null) vf.delete()
         tracks.add(Track(media, vf))
         if (audioUrl != null) {
             val am = HlsParser.parseMedia(Http.getText(audioUrl, ua, ref), audioUrl)
             validate(am)
             val af = File(dir, "${item.id}_a.bin")
-            af.delete()
+            if (item.hlsResume == null) af.delete()
             tracks.add(Track(am, af))
         }
         return State(tracks, ConcurrentHashMap())
+    }
+
+    private fun planDash(item: VideoItem, dir: File): State {
+        dir.mkdirs()
+        val text = Http.getText(item.url, item.userAgent, item.referer)
+        val mf = DashParser.parse(text, item.url)
+        if (mf.live) throw IOException("Live streams aren't supported yet")
+        if (mf.drm) throw IOException("Protected stream (DRM) can't be downloaded")
+        val wanted = item.chosenVariant?.url?.substringAfter("#rep=", "") ?: ""
+        val v = (if (wanted.isNotEmpty()) mf.videos.firstOrNull { it.id == wanted } else null) ?: mf.bestVideo()
+        val a = mf.audioFor(v)
+
+        fun extOf(r: DashRep) = if (r.mime.contains("webm")) "webm" else "mp4"
+        val tracks = ArrayList<Track>()
+        if (v != null) {
+            val vf = File(dir, "${item.id}_v.bin")
+            if (item.hlsResume == null) vf.delete()
+            tracks.add(Track(v.media, vf, extOf(v)))
+            if (a != null) {
+                val af = File(dir, "${item.id}_a.bin")
+                if (item.hlsResume == null) af.delete()
+                tracks.add(Track(a.media, af, extOf(a)))
+            }
+        } else if (a != null) {
+            val af = File(dir, "${item.id}_v.bin")
+            if (item.hlsResume == null) af.delete()
+            tracks.add(Track(a.media, af, extOf(a)))
+        }
+        if (tracks.isEmpty()) throw IOException("No streams in manifest")
+        return State(tracks, ConcurrentHashMap())
+    }
+
+    /** Takes over the progress loaded from disk, if it still matches the playlist and the files. */
+    private fun applyResume(item: VideoItem, st: State) {
+        val saved = item.hlsResume ?: return
+        item.hlsResume = null
+        try {
+            val arr = saved.optJSONArray("tracks")
+            var ok = arr != null && arr.length() == st.tracks.size
+            val commits = ArrayList<Commit>()
+            if (ok) {
+                for ((i, t) in st.tracks.withIndex()) {
+                    val o = arr!!.getJSONObject(i)
+                    val next = o.getInt("next")
+                    val len = o.getLong("len")
+                    val segs = o.getInt("segs")
+                    if (segs != t.media.segments.size || next < 0 || next > segs || !t.file.exists() || t.file.length() < len) {
+                        ok = false
+                        break
+                    }
+                    commits.add(Commit(next, len))
+                }
+            }
+            if (ok) {
+                for ((i, t) in st.tracks.withIndex()) {
+                    val c = commits[i]
+                    if (t.file.length() > c.bytes) {
+                        java.io.RandomAccessFile(t.file, "rw").use { it.setLength(c.bytes) }
+                    }
+                    t.commit = c
+                }
+                return
+            }
+        } catch (_: Exception) {
+        }
+        for (t in st.tracks) {
+            t.file.delete()
+            t.commit = Commit(0, 0L)
+        }
+        item.progress = 0
+        item.doneBytes = 0
+    }
+
+    /** Size of a whole-file stream part, or -1 when the server doesn't say. */
+    private fun wholeLength(item: VideoItem, url: String): Long {
+        return try {
+            val o = Http.open(url, item.userAgent, item.referer, "bytes=0-0", 10000, 10000)
+            try {
+                val code = o.conn.responseCode
+                val cr = o.conn.getHeaderField("Content-Range")
+                when {
+                    code == 206 && cr != null && cr.contains("/") -> cr.substringAfter('/').trim().toLongOrNull() ?: -1L
+                    code == 200 -> o.conn.contentLengthLong
+                    else -> -1L
+                }
+            } finally {
+                o.conn.disconnect()
+            }
+        } catch (_: Exception) {
+            -1L
+        }
     }
 
     private fun validate(m: HlsMedia) {
@@ -118,18 +240,23 @@ object HlsDownloader {
     private fun downloadTrack(item: VideoItem, track: Track, st: State, tracker: Tracker, totalSegs: Int) {
         val m = track.media
         val n = m.segments.size
-        val ex = Executors.newFixedThreadPool(WINDOW)
+        val win = window()
+        val ex = Executors.newFixedThreadPool(win)
         try {
             FileOutputStream(track.file, true).use { out ->
-                if (m.map != null && track.file.length() == 0L) {
+                var written = track.file.length()
+                if (m.map != null && written == 0L) {
                     val mp = m.map
-                    out.write(fetch(item, mp.url, mp.offset, mp.length, tracker))
+                    val init = fetch(item, mp.url, mp.offset, mp.length, tracker)
+                    out.write(init)
+                    written += init.size
+                    track.commit = Commit(0, written)
                 }
                 val pending = ArrayDeque<Future<ByteArray>>()
                 var submit = track.next
                 while (track.next < n) {
                     checkControl(item)
-                    while (pending.size < WINDOW && submit < n) {
+                    while (pending.size < win && submit < n) {
                         val idx = submit
                         pending.addLast(ex.submit(Callable { segment(item, m, idx, st, tracker) }))
                         submit++
@@ -140,7 +267,8 @@ object HlsDownloader {
                         throw e.cause ?: e
                     }
                     out.write(data)
-                    track.next++
+                    written += data.size
+                    track.commit = Commit(track.next + 1, written)
                     var done = 0
                     for (t in st.tracks) done += t.next
                     tracker.setSegments(done, totalSegs)
@@ -148,6 +276,65 @@ object HlsDownloader {
             }
         } finally {
             ex.shutdownNow()
+        }
+    }
+
+    /** A track that is one plain file: stream it straight to disk (no memory buffer), resuming with Range. */
+    private fun downloadWhole(item: VideoItem, track: Track, tracker: Tracker) {
+        if (track.next >= 1) return
+        val seg = track.media.segments[0]
+        val buf = ByteArray(64 * 1024)
+        var attempt = 0
+        while (true) {
+            checkControl(item)
+            var have = track.file.length()
+            try {
+                val range = if (have > 0) "bytes=$have-" else null
+                val o = Http.open(seg.url, item.userAgent, item.referer, range, 15000, 20000)
+                try {
+                    val code = o.conn.responseCode
+                    if (code == 416 && have > 0) {
+                        // already complete
+                        track.commit = Commit(1, have)
+                        return
+                    }
+                    if (code != 200 && code != 206) throw HttpFail(code)
+                    var append = true
+                    if (have > 0 && code == 200) {
+                        // the server ignored Range: start this file over
+                        tracker.add(-have)
+                        have = 0
+                        append = false
+                    }
+                    FileOutputStream(track.file, append).use { out ->
+                        o.conn.inputStream.use { input ->
+                            while (true) {
+                                checkControl(item)
+                                val r = input.read(buf)
+                                if (r < 0) break
+                                Throttle.acquire(item, r)
+                                out.write(buf, 0, r)
+                                have += r
+                                track.commit = Commit(0, have)
+                                tracker.add(r.toLong())
+                                attempt = 0
+                            }
+                        }
+                    }
+                } finally {
+                    o.conn.disconnect()
+                }
+                track.commit = Commit(1, have)
+                tracker.setSegments(1, 1)
+                return
+            } catch (e: Interrupted) {
+                throw e
+            } catch (e: Exception) {
+                if (e is HttpFail && !e.retryable()) throw e
+                attempt++
+                if (attempt > DownloadUtil.MAX_RETRIES) throw e
+                sleepControlled(item, 1000L * attempt)
+            }
         }
     }
 
@@ -191,6 +378,7 @@ object HlsDownloader {
                             checkControl(item)
                             val r = input.read(buf)
                             if (r < 0) break
+                            Throttle.acquire(item, r)
                             out.write(buf, 0, r)
                             tracker.add(r.toLong())
                         }

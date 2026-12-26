@@ -16,10 +16,10 @@ class VideoItem(
     val sourceHost: String,
     title: String
 ) {
-    enum class Kind { FILE, HLS }
+    enum class Kind { FILE, HLS, DASH }
     enum class State { IDLE, QUEUED, DOWNLOADING, PAUSED, DONE, FAILED }
 
-    @Volatile var kind: Kind = if (isPlaylistUrl(url)) Kind.HLS else Kind.FILE
+    @Volatile var kind: Kind = if (isPlaylistUrl(url)) Kind.HLS else if (isDashUrl(url)) Kind.DASH else Kind.FILE
 
     /** A normal file download (PDF, zip, mp3 ...) caught from the page, not a detected video. */
     @Volatile var generic: Boolean = false
@@ -39,6 +39,12 @@ class VideoItem(
     @Volatile var acceptsRanges: Boolean = false
     @Volatile var serverFileName: String? = null
     @Volatile var finalUrl: String? = null
+
+    /** Strong ETag / Last-Modified of the file, sent as If-Range so a changed file is noticed on resume. */
+    @Volatile var etag: String? = null
+    @Volatile var lastModified: String? = null
+
+    fun validator(): String? = etag ?: lastModified
 
     /** HLS only: quality levels and the parsed master playlist. */
     @Volatile var master: HlsMaster? = null
@@ -72,8 +78,14 @@ class VideoItem(
     /** Resume data kept by the downloader between pause and resume (in memory only). */
     @Volatile var engineState: Any? = null
 
-    /** 0 = run, 1 = pause requested, 2 = cancel requested. Read by the downloader. */
+    /** 0 = run, 1 = pause requested, 2 = cancel requested, 3 = no network / Wi-Fi. Read by the downloader. */
     @Volatile var control: Int = 0
+
+    /** Paused by the app (network lost, Wi-Fi only) and will continue by itself. */
+    @Volatile var autoPaused: Boolean = false
+
+    /** HLS / DASH progress loaded from disk after the app was restarted. */
+    @Volatile var hlsResume: org.json.JSONObject? = null
 
     fun isBusy(): Boolean = state == State.QUEUED || state == State.DOWNLOADING
 
@@ -87,6 +99,7 @@ class VideoItem(
             return if (e.isNotEmpty() && e.length <= 5) e.uppercase(Locale.US) else cat.label.uppercase(Locale.US)
         }
         if (kind == Kind.HLS) return "HLS"
+        if (kind == Kind.DASH) return "DASH"
         val m = mime?.lowercase(Locale.US) ?: ""
         return when {
             m.contains("mp4") -> "MP4"
@@ -116,12 +129,12 @@ class VideoItem(
         }
         val parts = ArrayList<String>()
         if (width > 0 && height > 0) parts.add("$width × $height")
-        else if (kind == Kind.HLS) {
+        else if (kind != Kind.FILE) {
             val b = master?.best()
             if (b != null && b.height > 0) parts.add(b.label)
         }
         if (sizeBytes > 0) parts.add(formatSize(sizeBytes))
-        else if (kind == Kind.HLS && bitrate > 0 && durationMs > 0) {
+        else if (kind != Kind.FILE && bitrate > 0 && durationMs > 0) {
             parts.add("~" + formatSize(bitrate / 8 * (durationMs / 1000)))
         }
         if (durationMs > 0) parts.add(formatDuration(durationMs))
@@ -133,7 +146,7 @@ class VideoItem(
     fun typeLine(): String {
         val extra = ArrayList<String>()
         extra.add(typeLabel())
-        if (kind == Kind.HLS && variants.size > 1) extra.add("${variants.size} qualities")
+        if (kind != Kind.FILE && variants.size > 1) extra.add("${variants.size} qualities")
         extra.add(sourceHost)
         return extra.joinToString(" • ")
     }
@@ -151,7 +164,8 @@ class VideoItem(
                 if (eta.isNotEmpty()) parts.add(eta + " left")
                 if (parts.isEmpty()) "Starting..." else parts.joinToString(" • ")
             }
-            State.PAUSED -> "Paused" + if (progress in 0..100) " • $progress%" else ""
+            State.PAUSED -> if (autoPaused && message.isNotEmpty()) message + (if (progress in 0..100) " • $progress%" else "")
+            else "Paused" + if (progress in 0..100) " • $progress%" else ""
             State.DONE -> "Saved • $message"
             State.FAILED -> "Failed • $message"
             State.IDLE -> problem ?: ""
@@ -159,9 +173,17 @@ class VideoItem(
     }
 
     companion object {
+        private val HLS_RE = Regex("\\.m3u8?(?![a-z0-9])")
+        private val DASH_RE = Regex("\\.mpd(?![a-z0-9])")
+
         fun isPlaylistUrl(url: String): Boolean {
             val p = url.lowercase(Locale.US).substringBefore('?').substringBefore('#')
-            return p.endsWith(".m3u8") || p.endsWith(".m3u")
+            return HLS_RE.containsMatchIn(p)
+        }
+
+        fun isDashUrl(url: String): Boolean {
+            val p = url.lowercase(Locale.US).substringBefore('?').substringBefore('#')
+            return DASH_RE.containsMatchIn(p)
         }
     }
 }
